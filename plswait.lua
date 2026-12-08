@@ -456,7 +456,7 @@ Window = Rayfield:CreateWindow({
         autoLoad = true,
         fileName = "BoostHubSave",
     },
-    keySystem = true,
+    keySystem = false,
     keySettings = {
         title = "Boost Hub - Key System",
         subtitle = "Enter your key to continue",
