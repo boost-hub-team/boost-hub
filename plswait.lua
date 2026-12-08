@@ -19,7 +19,7 @@ if not LocalPlayer then
     LocalPlayer = Players.LocalPlayer
 end
 
-local function FallbackNotify(title, content, duration)
+local function StarterFallback(title, content, duration)
     pcall(function()
         StarterGui:SetCore("SendNotification", {
             Title = tostring(title or "Boost Hub"),
@@ -30,50 +30,71 @@ local function FallbackNotify(title, content, duration)
 end
 
 local success, Rayfield = pcall(function()
-    local raw = game:HttpGet("https://sirius.menu/rayfield")
+    local raw = game:HttpGet("https://sirius.menu/gen2")
     if type(raw) == "string" and raw ~= "" then
         local fn, loadErr = loadstring(raw)
         if type(fn) == "function" then
             return fn()
         end
-        warn("[Boost Hub] Rayfield compile error:", tostring(loadErr))
+        warn("[Boost Hub] Rayfield Gen2 loadstring error:", tostring(loadErr))
     end
     return nil
 end)
 
 if not success or type(Rayfield) ~= "table" then
-    FallbackNotify("Boost Hub Error", "Failed to load Rayfield UI library.", 8)
+    StarterFallback("Boost Hub Error", "Could not load Rayfield Gen2 UI.", 8)
     return
 end
 
+local Window = nil
 local uiReady = false
 
 local function Notify(title, content, duration)
     local t = tostring(title or "Boost Hub")
     local c = tostring(content or "")
     local d = tonumber(duration) or 4
+    local delivered = false
 
-    if uiReady and type(Rayfield) == "table" and type(Rayfield.Notify) == "function" then
-        local ok, err = pcall(function()
-            Rayfield:Notify({
-                Title = t,
-                Content = c,
-                Duration = d,
-                Image = "bell",
-            })
-        end)
-        if not ok then
-            warn("[Boost Hub Notify Error]:", tostring(err))
-            FallbackNotify(t, c, d)
+    local targets = { Rayfield, Window, getgenv().Rayfield }
+    for _, obj in ipairs(targets) do
+        if type(obj) == "table" and not delivered then
+            for _, methodName in ipairs({ "Notify", "notify" }) do
+                if type(obj[methodName]) == "function" then
+                    local ok1 = pcall(function()
+                        obj[methodName](obj, {
+                            Title = t,
+                            Content = c,
+                            Duration = d,
+                        })
+                    end)
+                    if ok1 then
+                        delivered = true
+                        break
+                    end
+                    local ok2 = pcall(function()
+                        obj[methodName](obj, {
+                            title = t,
+                            content = c,
+                            duration = d,
+                        })
+                    end)
+                    if ok2 then
+                        delivered = true
+                        break
+                    end
+                end
+            end
         end
-    else
-        FallbackNotify(t, c, d)
+    end
+
+    if not delivered or not uiReady then
+        StarterFallback(t, c, d)
     end
 end
 
 local TARGET_PLACE_ID = 12069083555
 if game.PlaceId ~= TARGET_PLACE_ID then
-    FallbackNotify("Wrong Game!", "Wrong Game! Are you sure that you are playing PLS WAIT?", 10)
+    StarterFallback("Wrong Game!", "Wrong Game! Are you sure that you are playing PLS WAIT?", 10)
     return
 end
 
@@ -140,7 +161,6 @@ local autoBegChatMessages = {
     "Hey %s! Goal is 5k, any bit helps out a lot!",
 }
 
-local timedHopThread = nil
 local timedHopMinutes = cfg.TimedHopDelay
 local configInputName = "DefaultConfig"
 local selectedConfigDropdown = "DefaultConfig"
@@ -428,49 +448,149 @@ local function loadConfiguration(configName)
     Notify("Configuration Loaded", "Loaded configuration: " .. safeName, 3)
 end
 
-local Window = Rayfield:CreateWindow({
-    Name = "Boost Hub",
-    Icon = 0,
-    LoadingTitle = "Boost Hub",
-    LoadingSubtitle = "by xeavz",
-    Theme = "Default",
-    DisableRayfieldPrompts = false,
-    DisableBuildWarnings = false,
-    ConfigurationSaving = {
-        Enabled = true,
-        FolderName = "BoostHubConfigs",
-        FileName = "BoostHubSave",
+Window = Rayfield:CreateWindow({
+    name = "Boost Hub",
+    subtitle = "by xeavz",
+    configuration = {
+        autoSave = true,
+        autoLoad = true,
+        fileName = "BoostHubSave",
     },
-    Discord = {
-        Enabled = true,
-        Invite = "gydHWv8Bx",
-        RememberJoins = true,
-    },
-    KeySystem = true,
-    KeySettings = {
-        Title = "Boost Hub - Key System",
-        Subtitle = "Enter your key to continue",
-        Note = "Get your key from our Discord: https://discord.gg/gydHWv8Bx",
-        FileName = "BoostHubKeyFile",
-        SaveKey = true,
-        GrabKeyFromSite = false,
-        Key = { "boosthubkeyyea" },
+    keySystem = true,
+    keySettings = {
+        title = "Boost Hub - Key System",
+        subtitle = "Enter your key to continue",
+        note = "Get your key from our Discord: https://discord.gg/gydHWv8Bx",
+        fileName = "BoostHubKeyFile",
+        saveKey = true,
+        grabKeyFromSite = false,
+        keys = { "boosthubkeyyea" },
     },
 })
 
+if not Window then
+    StarterFallback("Boost Hub Error", "Failed to create Rayfield Gen2 window.", 8)
+    return
+end
+
 uiReady = true
 
-local MainTab = Window:CreateTab("Main", 4483362458)
-local FarmTab = Window:CreateTab("Farm", 4483362458)
-local EventsTab = Window:CreateTab("Events", 4483362458)
-local ClientTab = Window:CreateTab("Client", 4483362458)
-local AutomationTab = Window:CreateTab("Automation", 4483362458)
-local HopTab = Window:CreateTab("Hop", 4483362458)
-local TeleportTab = Window:CreateTab("Teleport", 4483362458)
-local VisualTab = Window:CreateTab("Visual", 4483362458)
-local ConfigureTab = Window:CreateTab("Configure", 4483362458)
-local OtherTab = Window:CreateTab("Other", 4483362458)
-local SettingsTab = Window:CreateTab("Settings", 4483362458)
+local function makeTab(title, iconId)
+    local ok, tab = pcall(function()
+        return Window:CreateTab({ name = title, icon = iconId })
+    end)
+    if ok and tab then return tab end
+    return Window:CreateTab(title, iconId)
+end
+
+local function makeSection(tab, title)
+    pcall(function()
+        if type(tab.CreateSection) == "function" then
+            tab:CreateSection(title)
+        elseif type(tab.createSection) == "function" then
+            tab:createSection({ name = title })
+        end
+    end)
+end
+
+local function makeButton(tab, title, fn)
+    return tab:CreateButton({
+        Name = title,
+        name = title,
+        Callback = fn,
+        callback = fn,
+    })
+end
+
+local function makeToggle(tab, title, defaultVal, flagName, fn)
+    return tab:CreateToggle({
+        Name = title,
+        name = title,
+        CurrentValue = defaultVal,
+        currentValue = defaultVal,
+        Flag = flagName,
+        flag = flagName,
+        Callback = fn,
+        callback = fn,
+    })
+end
+
+local function makeSlider(tab, title, minVal, maxVal, incVal, suffixStr, defaultVal, flagName, fn)
+    return tab:CreateSlider({
+        Name = title,
+        name = title,
+        Range = { minVal, maxVal },
+        range = { minVal, maxVal },
+        Increment = incVal,
+        increment = incVal,
+        Suffix = suffixStr,
+        suffix = suffixStr,
+        CurrentValue = defaultVal,
+        currentValue = defaultVal,
+        Flag = flagName,
+        flag = flagName,
+        Callback = fn,
+        callback = fn,
+    })
+end
+
+local function makeInput(tab, title, defaultVal, placeholderStr, flagName, fn)
+    return tab:CreateInput({
+        Name = title,
+        name = title,
+        CurrentValue = defaultVal,
+        currentValue = defaultVal,
+        PlaceholderText = placeholderStr,
+        placeholder = placeholderStr,
+        RemoveTextAfterFocusLost = false,
+        Flag = flagName,
+        flag = flagName,
+        Callback = fn,
+        callback = fn,
+    })
+end
+
+local function makeDropdown(tab, title, optionsList, currentList, flagName, fn)
+    return tab:CreateDropdown({
+        Name = title,
+        name = title,
+        Options = optionsList,
+        options = optionsList,
+        CurrentOption = currentList,
+        currentOption = currentList,
+        MultipleOptions = false,
+        Flag = flagName,
+        flag = flagName,
+        Callback = fn,
+        callback = fn,
+    })
+end
+
+local function makeKeybind(tab, title, keyName, flagName, fn)
+    return tab:CreateKeybind({
+        Name = title,
+        name = title,
+        CurrentKeybind = keyName,
+        currentKeybind = keyName,
+        HoldToHold = false,
+        Flag = flagName,
+        flag = flagName,
+        Callback = fn,
+        callback = fn,
+    })
+end
+
+local MainTab = makeTab("Main", 4483362458)
+local FarmTab = makeTab("Farm", 4483362458)
+local EventsTab = makeTab("Events", 4483362458)
+local ClientTab = makeTab("Client", 4483362458)
+local AutomationTab = makeTab("Automation", 4483362458)
+local HopTab = makeTab("Hop", 4483362458)
+local TeleportTab = makeTab("Teleport", 4483362458)
+local VisualTab = makeTab("Visual", 4483362458)
+local ConfigureTab = makeTab("Configure", 4483362458)
+local OtherTab = makeTab("Other", 4483362458)
+local SettingsTab = makeTab("Settings", 4483362458)
 
 local function SendChatMessage(msg)
     if type(msg) ~= "string" or msg == "" then return end
@@ -657,59 +777,40 @@ local function AttemptClaimStand()
 end
 
 -- MAIN TAB
-MainTab:CreateSection("Hub Updates")
-MainTab:CreateButton({
-    Name = "View Update Log",
-    Callback = function()
-        Notify(
-            "Boost Hub - Update Log",
-            "[+] Added Winter Wonderland: Find All 12 Elfes\n[+] Added Auto Avoid Obstacles\n[+] Added Multi-Chat Spammer for Auto Beg\n[+] Added Timed Auto Server Hop\n[+] Added Hop To Most Players Server",
-            12
-        )
-    end,
-})
+makeSection(MainTab, "Hub Updates")
+makeButton(MainTab, "View Update Log", function()
+    Notify(
+        "Boost Hub - Update Log",
+        "[+] Added Winter Wonderland: Find All 12 Elfes\n[+] Added Auto Avoid Obstacles\n[+] Added Multi-Chat Spammer for Auto Beg\n[+] Added Timed Auto Server Hop\n[+] Added Hop To Most Players Server",
+        12
+    )
+end)
 
-MainTab:CreateSection("Player Stats")
-local walkSpeedSlider = MainTab:CreateSlider({
-    Name = "Walk Speed",
-    Range = { 16, 300 },
-    Increment = 1,
-    Suffix = " WS",
-    CurrentValue = cfg.WalkSpeed,
-    Flag = "WalkSpeedSlider",
-    Callback = function(speed)
-        cfg.WalkSpeed = tonumber(speed) or 16
-        local _, _, hum = getCharacterParts()
-        if hum then
-            hum.WalkSpeed = cfg.WalkSpeed
-        end
-        if not isSyncingUI and cfg.WalkSpeed > 16 and not getgenv().AntiBanEnabled then
-            Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
-        end
-    end,
-})
+makeSection(MainTab, "Player Stats")
+local walkSpeedSlider = makeSlider(MainTab, "Walk Speed", 16, 300, 1, " WS", cfg.WalkSpeed, "WalkSpeedSlider", function(speed)
+    cfg.WalkSpeed = tonumber(speed) or 16
+    local _, _, hum = getCharacterParts()
+    if hum then
+        hum.WalkSpeed = cfg.WalkSpeed
+    end
+    if not isSyncingUI and cfg.WalkSpeed > 16 and not getgenv().AntiBanEnabled then
+        Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
+    end
+end)
 
-local jumpPowerSlider = MainTab:CreateSlider({
-    Name = "Jump Power",
-    Range = { 50, 400 },
-    Increment = 1,
-    Suffix = " JP",
-    CurrentValue = cfg.JumpPower,
-    Flag = "JumpPowerSlider",
-    Callback = function(power)
-        cfg.JumpPower = tonumber(power) or 50
-        local _, _, hum = getCharacterParts()
-        if hum then
-            hum.UseJumpPower = true
-            hum.JumpPower = cfg.JumpPower
-        end
-        if not isSyncingUI and cfg.JumpPower > 50 and not getgenv().AntiBanEnabled then
-            Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
-        end
-    end,
-})
+local jumpPowerSlider = makeSlider(MainTab, "Jump Power", 50, 400, 1, " JP", cfg.JumpPower, "JumpPowerSlider", function(power)
+    cfg.JumpPower = tonumber(power) or 50
+    local _, _, hum = getCharacterParts()
+    if hum then
+        hum.UseJumpPower = true
+        hum.JumpPower = cfg.JumpPower
+    end
+    if not isSyncingUI and cfg.JumpPower > 50 and not getgenv().AntiBanEnabled then
+        Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
+    end
+end)
 
-MainTab:CreateSection("Performance Settings")
+makeSection(MainTab, "Performance Settings")
 applyDisable3DRender = function(state)
     cfg.Disable3DRender = state == true
     pcall(function()
@@ -719,111 +820,96 @@ applyDisable3DRender = function(state)
     end)
 end
 
-local renderToggle = MainTab:CreateToggle({
-    Name = "Disable 3D Render",
-    CurrentValue = cfg.Disable3DRender,
-    Flag = "Disable3DRenderToggle",
-    Callback = function(state)
-        applyDisable3DRender(state)
-        if not isSyncingUI then
-            Notify("3D Render", state and "3D Rendering Disabled!" or "3D Rendering Enabled!", 3)
-        end
-    end,
-})
+local renderToggle = makeToggle(MainTab, "Disable 3D Render", cfg.Disable3DRender, "Disable3DRenderToggle", function(state)
+    applyDisable3DRender(state)
+    if not isSyncingUI then
+        Notify("3D Render", state and "3D Rendering Disabled!" or "3D Rendering Enabled!", 3)
+    end
+end)
 
-MainTab:CreateSection("Movement Abilities")
+makeSection(MainTab, "Movement Abilities")
 local flying = false
 local flySpeed = 50
 local bodyVel, bodyGyro
 local flyConnection
 
-MainTab:CreateToggle({
-    Name = "Fly",
-    CurrentValue = false,
-    Flag = "FlyToggle",
-    Callback = function(state)
-        flying = state == true
-        if flying and not getgenv().AntiBanEnabled then
-            Notify("Ban Warning", "Warning! There is a chance that you can get banned", 4)
-        end
-        local _, hrp, humanoid = getCharacterParts()
+makeToggle(MainTab, "Fly", false, "FlyToggle", function(state)
+    flying = state == true
+    if flying and not getgenv().AntiBanEnabled then
+        Notify("Ban Warning", "Warning! There is a chance that you can get banned", 4)
+    end
+    local _, hrp, humanoid = getCharacterParts()
 
-        if flying then
-            if not hrp or not humanoid then
-                flying = false
+    if flying then
+        if not hrp or not humanoid then
+            flying = false
+            return
+        end
+        if bodyVel then pcall(function() bodyVel:Destroy() end) bodyVel = nil end
+        if bodyGyro then pcall(function() bodyGyro:Destroy() end) bodyGyro = nil end
+
+        bodyVel = Instance.new("BodyVelocity")
+        bodyVel.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+        bodyVel.Velocity = Vector3.zero
+        bodyVel.Parent = hrp
+
+        bodyGyro = Instance.new("BodyGyro")
+        bodyGyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+        bodyGyro.CFrame = hrp.CFrame
+        bodyGyro.Parent = hrp
+
+        humanoid.PlatformStand = true
+        if flyConnection then flyConnection:Disconnect() flyConnection = nil end
+
+        flyConnection = RunService.RenderStepped:Connect(function()
+            if not flying or not hrp or not hrp.Parent or not humanoid or not humanoid.Parent then
+                if flyConnection then flyConnection:Disconnect() flyConnection = nil end
                 return
             end
-            if bodyVel then pcall(function() bodyVel:Destroy() end) bodyVel = nil end
-            if bodyGyro then pcall(function() bodyGyro:Destroy() end) bodyGyro = nil end
-
-            bodyVel = Instance.new("BodyVelocity")
-            bodyVel.MaxForce = Vector3.new(1e9, 1e9, 1e9)
-            bodyVel.Velocity = Vector3.zero
-            bodyVel.Parent = hrp
-
-            bodyGyro = Instance.new("BodyGyro")
-            bodyGyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
-            bodyGyro.CFrame = hrp.CFrame
-            bodyGyro.Parent = hrp
-
-            humanoid.PlatformStand = true
-            if flyConnection then flyConnection:Disconnect() flyConnection = nil end
-
-            flyConnection = RunService.RenderStepped:Connect(function()
-                if not flying or not hrp or not hrp.Parent or not humanoid or not humanoid.Parent then
-                    if flyConnection then flyConnection:Disconnect() flyConnection = nil end
-                    return
-                end
-                local cam = workspace.CurrentCamera
-                local moveDir = Vector3.zero
-                if cam then
-                    if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + cam.CFrame.LookVector end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - cam.CFrame.LookVector end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - cam.CFrame.RightVector end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + cam.CFrame.RightVector end
-                end
-                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
-                if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir - Vector3.new(0, 1, 0) end
-                if moveDir.Magnitude == 0 then
-                    local joyDir = humanoid.MoveDirection
-                    if joyDir.Magnitude > 0 then
-                        moveDir = joyDir
-                    end
-                    if humanoid.Jump then
-                        moveDir = moveDir + Vector3.new(0, 1, 0)
-                    end
-                end
-                if moveDir.Magnitude > 1 then
-                    moveDir = moveDir.Unit
-                end
-                if bodyVel then bodyVel.Velocity = moveDir * flySpeed end
-                if cam and bodyGyro then
-                    bodyGyro.CFrame = cam.CFrame
-                end
-            end)
-        else
-            if flyConnection then flyConnection:Disconnect() flyConnection = nil end
-            if bodyVel then pcall(function() bodyVel:Destroy() end) bodyVel = nil end
-            if bodyGyro then pcall(function() bodyGyro:Destroy() end) bodyGyro = nil end
-            if humanoid and humanoid.Parent then
-                humanoid.PlatformStand = false
+            local cam = workspace.CurrentCamera
+            local moveDir = Vector3.zero
+            if cam then
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + cam.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - cam.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - cam.CFrame.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + cam.CFrame.RightVector end
             end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir - Vector3.new(0, 1, 0) end
+            if moveDir.Magnitude == 0 then
+                local joyDir = humanoid.MoveDirection
+                if joyDir.Magnitude > 0 then
+                    moveDir = joyDir
+                end
+                if humanoid.Jump then
+                    moveDir = moveDir + Vector3.new(0, 1, 0)
+                end
+            end
+            if moveDir.Magnitude > 1 then
+                moveDir = moveDir.Unit
+            end
+            if bodyVel then bodyVel.Velocity = moveDir * flySpeed end
+            if cam and bodyGyro then
+                bodyGyro.CFrame = cam.CFrame
+            end
+        end)
+    else
+        if flyConnection then flyConnection:Disconnect() flyConnection = nil end
+        if bodyVel then pcall(function() bodyVel:Destroy() end) bodyVel = nil end
+        if bodyGyro then pcall(function() bodyGyro:Destroy() end) bodyGyro = nil end
+        if humanoid and humanoid.Parent then
+            humanoid.PlatformStand = false
         end
-    end,
-})
+    end
+end)
 
 local infiniteJump = false
-MainTab:CreateToggle({
-    Name = "Infinite Jump",
-    CurrentValue = false,
-    Flag = "InfiniteJumpToggle",
-    Callback = function(state)
-        infiniteJump = state == true
-        if infiniteJump and not getgenv().AntiBanEnabled then
-            Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
-        end
-    end,
-})
+makeToggle(MainTab, "Infinite Jump", false, "InfiniteJumpToggle", function(state)
+    infiniteJump = state == true
+    if infiniteJump and not getgenv().AntiBanEnabled then
+        Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
+    end
+end)
 
 UserInputService.JumpRequest:Connect(function()
     if infiniteJump then
@@ -835,17 +921,12 @@ UserInputService.JumpRequest:Connect(function()
 end)
 
 local noclip = false
-MainTab:CreateToggle({
-    Name = "Noclip",
-    CurrentValue = false,
-    Flag = "NoclipToggle",
-    Callback = function(state)
-        noclip = state == true
-        if noclip and not getgenv().AntiBanEnabled then
-            Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
-        end
-    end,
-})
+makeToggle(MainTab, "Noclip", false, "NoclipToggle", function(state)
+    noclip = state == true
+    if noclip and not getgenv().AntiBanEnabled then
+        Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
+    end
+end)
 
 RunService.Stepped:Connect(function()
     if noclip then
@@ -860,191 +941,140 @@ RunService.Stepped:Connect(function()
     end
 end)
 
-MainTab:CreateToggle({
-    Name = "Anchor Character",
-    CurrentValue = false,
-    Flag = "AnchorCharacterToggle",
-    Callback = function(state)
-        local _, hrp = getCharacterParts()
-        if hrp then
-            hrp.Anchored = state == true
-        end
-    end,
-})
+makeToggle(MainTab, "Anchor Character", false, "AnchorCharacterToggle", function(state)
+    local _, hrp = getCharacterParts()
+    if hrp then
+        hrp.Anchored = state == true
+    end
+end)
 
 local invisSavedTransparencies = {}
-MainTab:CreateToggle({
-    Name = "Invisible",
-    CurrentValue = false,
-    Flag = "InvisibleToggle",
-    Callback = function(state)
-        local char = getCharacterParts()
-        if not char then return end
-        if state then
-            if not getgenv().AntiBanEnabled then
-                Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
-            end
-            invisSavedTransparencies = {}
-            for _, v in ipairs(char:GetDescendants()) do
-                if v and (v:IsA("BasePart") or v:IsA("Decal") or v:IsA("Texture")) then
-                    invisSavedTransparencies[v] = v.Transparency
-                    v.Transparency = 1
-                end
-            end
-        else
-            for v, trans in pairs(invisSavedTransparencies) do
-                if v and v.Parent then
-                    pcall(function() v.Transparency = trans end)
-                end
-            end
-            invisSavedTransparencies = {}
+makeToggle(MainTab, "Invisible", false, "InvisibleToggle", function(state)
+    local char = getCharacterParts()
+    if not char then return end
+    if state then
+        if not getgenv().AntiBanEnabled then
+            Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
         end
-    end,
-})
+        invisSavedTransparencies = {}
+        for _, v in ipairs(char:GetDescendants()) do
+            if v and (v:IsA("BasePart") or v:IsA("Decal") or v:IsA("Texture")) then
+                invisSavedTransparencies[v] = v.Transparency
+                v.Transparency = 1
+            end
+        end
+    else
+        for v, trans in pairs(invisSavedTransparencies) do
+            if v and v.Parent then
+                pcall(function() v.Transparency = trans end)
+            end
+        end
+        invisSavedTransparencies = {}
+    end
+end)
 
 local lowGravity = false
 local origGravity = workspace.Gravity
-MainTab:CreateToggle({
-    Name = "Low Gravity",
-    CurrentValue = false,
-    Flag = "LowGravityToggle",
-    Callback = function(state)
-        lowGravity = state == true
-        if lowGravity then
-            if not getgenv().AntiBanEnabled then
-                Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
-            end
-            origGravity = workspace.Gravity
-            workspace.Gravity = 60
-            Notify("Low Gravity", "Low Gravity enabled!", 3)
-        else
-            workspace.Gravity = origGravity
-            Notify("Low Gravity", "Gravity restored to normal.", 3)
+makeToggle(MainTab, "Low Gravity", false, "LowGravityToggle", function(state)
+    lowGravity = state == true
+    if lowGravity then
+        if not getgenv().AntiBanEnabled then
+            Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
         end
-    end,
-})
+        origGravity = workspace.Gravity
+        workspace.Gravity = 60
+        Notify("Low Gravity", "Low Gravity enabled!", 3)
+    else
+        workspace.Gravity = origGravity
+        Notify("Low Gravity", "Gravity restored to normal.", 3)
+    end
+end)
 
-MainTab:CreateSection("Protection & Player Tools")
+makeSection(MainTab, "Protection & Player Tools")
 local antiAfkConnection
-MainTab:CreateToggle({
-    Name = "Anti AFK",
-    CurrentValue = true,
-    Flag = "AntiAFKToggle",
-    Callback = function(state)
-        getgenv().AntiAfk = state == true
-        if antiAfkConnection then antiAfkConnection:Disconnect() antiAfkConnection = nil end
-        if getgenv().AntiAfk and LocalPlayer then
-            antiAfkConnection = LocalPlayer.Idled:Connect(function()
-                if getgenv().AntiAfk then
-                    pcall(function()
-                        VirtualUser:CaptureController()
-                        VirtualUser:ClickButton2(Vector2.new())
-                    end)
-                    Notify("Anti AFK", "Prevented AFK Kick!", 2)
-                end
-            end)
-        end
-    end,
-})
+makeToggle(MainTab, "Anti AFK", true, "AntiAFKToggle", function(state)
+    getgenv().AntiAfk = state == true
+    if antiAfkConnection then antiAfkConnection:Disconnect() antiAfkConnection = nil end
+    if getgenv().AntiAfk and LocalPlayer then
+        antiAfkConnection = LocalPlayer.Idled:Connect(function()
+            if getgenv().AntiAfk then
+                pcall(function()
+                    VirtualUser:CaptureController()
+                    VirtualUser:ClickButton2(Vector2.new())
+                end)
+                Notify("Anti AFK", "Prevented AFK Kick!", 2)
+            end
+        end)
+    end
+end)
 
 local antiFlingConnection
-MainTab:CreateToggle({
-    Name = "Anti Fling",
-    CurrentValue = false,
-    Flag = "AntiFlingToggle",
-    Callback = function(state)
-        getgenv().AntiFling = state == true
-        if antiFlingConnection then antiFlingConnection:Disconnect() antiFlingConnection = nil end
-        if getgenv().AntiFling then
-            antiFlingConnection = RunService.Stepped:Connect(function()
-                if not getgenv().AntiFling then return end
-                for _, player in ipairs(Players:GetPlayers()) do
-                    if player and player ~= LocalPlayer and player.Character then
-                        for _, part in ipairs(player.Character:GetDescendants()) do
-                            if part and part:IsA("BasePart") then
-                                part.CanCollide = false
-                            end
+makeToggle(MainTab, "Anti Fling", false, "AntiFlingToggle", function(state)
+    getgenv().AntiFling = state == true
+    if antiFlingConnection then antiFlingConnection:Disconnect() antiFlingConnection = nil end
+    if getgenv().AntiFling then
+        antiFlingConnection = RunService.Stepped:Connect(function()
+            if not getgenv().AntiFling then return end
+            for _, player in ipairs(Players:GetPlayers()) do
+                if player and player ~= LocalPlayer and player.Character then
+                    for _, part in ipairs(player.Character:GetDescendants()) do
+                        if part and part:IsA("BasePart") then
+                            part.CanCollide = false
                         end
                     end
                 end
-            end)
-        end
-    end,
-})
+            end
+        end)
+    end
+end)
 
 local targetPlayerName = ""
-MainTab:CreateInput({
-    Name = "Target Player",
-    CurrentValue = "",
-    PlaceholderText = "Player Name...",
-    RemoveTextAfterFocusLost = false,
-    Flag = "TargetPlayerInput",
-    Callback = function(text)
-        targetPlayerName = tostring(text or "")
-    end,
-})
+makeInput(MainTab, "Target Player", "", "Player Name...", "TargetPlayerInput", function(text)
+    targetPlayerName = tostring(text or "")
+end)
 
-MainTab:CreateButton({
-    Name = "Teleport To Player",
-    Callback = function()
-        if targetPlayerName == "" then
-            Notify("Error", "Please enter a player name first!", 3)
-            return
+makeButton(MainTab, "Teleport To Player", function()
+    if targetPlayerName == "" then
+        Notify("Error", "Please enter a player name first!", 3)
+        return
+    end
+    if not getgenv().AntiBanEnabled then
+        Notify("Ban Warning", "Warning! There is a chance that you can get banned", 4)
+    end
+    local queryLower = string.lower(targetPlayerName)
+    local targetPlayer = nil
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p and (string.find(string.lower(tostring(p.Name or "")), queryLower, 1, true)
+            or string.find(string.lower(tostring(p.DisplayName or "")), queryLower, 1, true)) then
+            targetPlayer = p
+            break
         end
-        if not getgenv().AntiBanEnabled then
-            Notify("Ban Warning", "Warning! There is a chance that you can get banned", 4)
-        end
-        local queryLower = string.lower(targetPlayerName)
-        local targetPlayer = nil
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p and (string.find(string.lower(tostring(p.Name or "")), queryLower, 1, true)
-                or string.find(string.lower(tostring(p.DisplayName or "")), queryLower, 1, true)) then
-                targetPlayer = p
-                break
-            end
-        end
-        local targetHrp = targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
-        local _, myHrp = getCharacterParts()
-        if targetHrp and myHrp then
-            myHrp.CFrame = targetHrp.CFrame + Vector3.new(0, 3, 0)
-            Notify("Teleported", "Teleported to " .. tostring(targetPlayer.DisplayName), 3)
-        else
-            Notify("Error", "Player not found or character missing!", 3)
-        end
-    end,
-})
+    end
+    local targetHrp = targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+    local _, myHrp = getCharacterParts()
+    if targetHrp and myHrp then
+        myHrp.CFrame = targetHrp.CFrame + Vector3.new(0, 3, 0)
+        Notify("Teleported", "Teleported to " .. tostring(targetPlayer.DisplayName), 3)
+    else
+        Notify("Error", "Player not found or character missing!", 3)
+    end
+end)
 
 -- FARM TAB
-FarmTab:CreateSection("Automation Delays")
-local catClickDelaySlider = FarmTab:CreateSlider({
-    Name = "Adjust Delay Of Click (Ms)",
-    Range = { 100, 10000 },
-    Increment = 50,
-    Suffix = " ms",
-    CurrentValue = cfg.CatClickDelay,
-    Flag = "CatClickDelaySlider",
-    Callback = function(ms)
-        local val = tonumber(ms) or 100
-        cfg.CatClickDelay = val
-        getgenv().CatClickDelay = val / 1000
-    end,
-})
+makeSection(FarmTab, "Automation Delays")
+local catClickDelaySlider = makeSlider(FarmTab, "Adjust Delay Of Click (Ms)", 100, 10000, 50, " ms", cfg.CatClickDelay, "CatClickDelaySlider", function(ms)
+    local val = tonumber(ms) or 100
+    cfg.CatClickDelay = val
+    getgenv().CatClickDelay = val / 1000
+end)
 
-local rngDelaySlider = FarmTab:CreateSlider({
-    Name = "Adjust Delay For Auto RNG (Sec)",
-    Range = { 5, 50 },
-    Increment = 1,
-    Suffix = " sec",
-    CurrentValue = cfg.RNGDelay,
-    Flag = "RNGDelaySlider",
-    Callback = function(sec)
-        local val = tonumber(sec) or 15
-        cfg.RNGDelay = val
-        getgenv().RNGDelay = val
-    end,
-})
+local rngDelaySlider = makeSlider(FarmTab, "Adjust Delay For Auto RNG (Sec)", 5, 50, 1, " sec", cfg.RNGDelay, "RNGDelaySlider", function(sec)
+    local val = tonumber(sec) or 15
+    cfg.RNGDelay = val
+    getgenv().RNGDelay = val
+end)
 
-FarmTab:CreateSection("Automation Toggles")
+makeSection(FarmTab, "Automation Toggles")
 local gato = nil
 local function acharGato()
     if gato and gato.Parent then return gato end
@@ -1106,14 +1136,9 @@ applyAutoCatClick = function(state)
     end
 end
 
-local catClickToggle = FarmTab:CreateToggle({
-    Name = "Auto Cat Click",
-    CurrentValue = cfg.AutoCatClick,
-    Flag = "AutoCatClickToggle",
-    Callback = function(state)
-        applyAutoCatClick(state)
-    end,
-})
+local catClickToggle = makeToggle(FarmTab, "Auto Cat Click", cfg.AutoCatClick, "AutoCatClickToggle", function(state)
+    applyAutoCatClick(state)
+end)
 
 applyAutoRNG = function(state)
     local active = state == true
@@ -1146,20 +1171,15 @@ applyAutoRNG = function(state)
     end
 end
 
-local rngToggle = FarmTab:CreateToggle({
-    Name = "Auto RNG",
-    CurrentValue = cfg.AutoRNG,
-    Flag = "AutoRNGToggle",
-    Callback = function(state)
-        if state and getgenv().AutoGoal then
-            Notify("Conflict Warning", "Auto RNG and Auto Goal cannot run at the same time.", 5)
-            getgenv().AutoRNG = false
-            cfg.AutoRNG = false
-            return
-        end
-        applyAutoRNG(state)
-    end,
-})
+local rngToggle = makeToggle(FarmTab, "Auto RNG", cfg.AutoRNG, "AutoRNGToggle", function(state)
+    if state and getgenv().AutoGoal then
+        Notify("Conflict Warning", "Auto RNG and Auto Goal cannot run at the same time.", 5)
+        getgenv().AutoRNG = false
+        cfg.AutoRNG = false
+        return
+    end
+    applyAutoRNG(state)
+end)
 
 applyAutoGoal = function(state)
     local active = state == true
@@ -1206,23 +1226,18 @@ applyAutoGoal = function(state)
     end
 end
 
-local goalToggle = FarmTab:CreateToggle({
-    Name = "Auto Goal",
-    CurrentValue = cfg.AutoGoal,
-    Flag = "AutoGoalToggle",
-    Callback = function(state)
-        if state and getgenv().AutoRNG then
-            Notify("Conflict Warning", "Auto RNG and Auto Goal cannot run at the same time.", 5)
-            getgenv().AutoGoal = false
-            cfg.AutoGoal = false
-            return
-        end
-        applyAutoGoal(state)
-    end,
-})
+local goalToggle = makeToggle(FarmTab, "Auto Goal", cfg.AutoGoal, "AutoGoalToggle", function(state)
+    if state and getgenv().AutoRNG then
+        Notify("Conflict Warning", "Auto RNG and Auto Goal cannot run at the same time.", 5)
+        getgenv().AutoGoal = false
+        cfg.AutoGoal = false
+        return
+    end
+    applyAutoGoal(state)
+end)
 
 -- EVENTS TAB
-EventsTab:CreateSection("Special Events")
+makeSection(EventsTab, "Special Events")
 applyAutoCollectOrbs = function(state)
     local active = state == true
     getgenv().AutoCollectOrbs = active
@@ -1254,16 +1269,11 @@ applyAutoCollectOrbs = function(state)
     end
 end
 
-local orbsToggle = EventsTab:CreateToggle({
-    Name = "Auto Collect Orbs [NEW]",
-    CurrentValue = cfg.AutoCollectOrbs,
-    Flag = "AutoCollectOrbsToggle",
-    Callback = function(state)
-        applyAutoCollectOrbs(state)
-    end,
-})
+local orbsToggle = makeToggle(EventsTab, "Auto Collect Orbs [NEW]", cfg.AutoCollectOrbs, "AutoCollectOrbsToggle", function(state)
+    applyAutoCollectOrbs(state)
+end)
 
-EventsTab:CreateSection("Winter Wonderland")
+makeSection(EventsTab, "Winter Wonderland")
 local function getTargetCFrame(obj)
     if not obj then return nil end
     if obj:IsA("PVInstance") then
@@ -1315,265 +1325,231 @@ local function makeProximityPromptsInstant()
 end
 
 local findingElves = false
-EventsTab:CreateButton({
-    Name = "Find All 12 Elfes",
-    Callback = function()
-        if findingElves then
-            Notify("Winter Wonderland", "Already searching for all 12 elves!", 3)
-            return
-        end
-        if not getgenv().AntiBanEnabled then
-            Notify("Ban Warning", "Warning! There is a chance that you can get banned", 4)
-        end
-        findingElves = true
-        makeProximityPromptsInstant()
-        Notify("Winter Wonderland", "ProximityPrompts set to instant! Searching for Elf1 - Elf12...", 4)
-        task.spawn(function()
-            local foundCount = 0
-            local triggeredCount = 0
-            for i = 1, 12 do
-                local elfObj = workspace:FindFirstChild("Elf" .. tostring(i), true)
-                local targetCf = getTargetCFrame(elfObj)
-                local _, hrp = getCharacterParts()
-                if elfObj and targetCf and hrp then
-                    foundCount = foundCount + 1
+makeButton(EventsTab, "Find All 12 Elfes", function()
+    if findingElves then
+        Notify("Winter Wonderland", "Already searching for all 12 elves!", 3)
+        return
+    end
+    if not getgenv().AntiBanEnabled then
+        Notify("Ban Warning", "Warning! There is a chance that you can get banned", 4)
+    end
+    findingElves = true
+    makeProximityPromptsInstant()
+    Notify("Winter Wonderland", "ProximityPrompts set to instant! Searching for Elf1 - Elf12...", 4)
+    task.spawn(function()
+        local foundCount = 0
+        local triggeredCount = 0
+        for i = 1, 12 do
+            local elfObj = workspace:FindFirstChild("Elf" .. tostring(i), true)
+            local targetCf = getTargetCFrame(elfObj)
+            local _, hrp = getCharacterParts()
+            if elfObj and targetCf and hrp then
+                foundCount = foundCount + 1
+                pcall(function()
+                    hrp.CFrame = targetCf + Vector3.new(0, 3, 0)
+                end)
+                makeProximityPromptsInstant()
+                task.wait(0.25)
+                local prompt = findElfPrompt(elfObj, targetCf.Position)
+                if prompt then
                     pcall(function()
-                        hrp.CFrame = targetCf + Vector3.new(0, 3, 0)
+                        prompt.HoldDuration = 0
+                        prompt.Enabled = true
                     end)
-                    makeProximityPromptsInstant()
+                    task.wait(5)
+                    pcall(function()
+                        if prompt.InputHoldBegin then
+                            prompt:InputHoldBegin()
+                        end
+                        if type(fireproximityprompt) == "function" then
+                            fireproximityprompt(prompt)
+                        end
+                    end)
                     task.wait(0.25)
-                    local prompt = findElfPrompt(elfObj, targetCf.Position)
-                    if prompt then
-                        pcall(function()
-                            prompt.HoldDuration = 0
-                            prompt.Enabled = true
-                        end)
-                        task.wait(5)
-                        pcall(function()
-                            if prompt.InputHoldBegin then
-                                prompt:InputHoldBegin()
-                            end
-                            if type(fireproximityprompt) == "function" then
-                                fireproximityprompt(prompt)
-                            end
-                        end)
-                        task.wait(0.25)
-                        pcall(function()
-                            if prompt.InputHoldEnd then
-                                prompt:InputHoldEnd()
-                            end
-                        end)
-                        triggeredCount = triggeredCount + 1
-                    end
+                    pcall(function()
+                        if prompt.InputHoldEnd then
+                            prompt:InputHoldEnd()
+                        end
+                    end)
+                    triggeredCount = triggeredCount + 1
                 end
-                task.wait(0.2)
             end
-            findingElves = false
-            Notify(
-                "Winter Wonderland Complete!",
-                string.format("Finished checking Elf1-Elf12! Found: %d/12 | Held Prompts: %d", foundCount, triggeredCount),
-                7
-            )
-        end)
-    end,
-})
+            task.wait(0.2)
+        end
+        findingElves = false
+        Notify(
+            "Winter Wonderland Complete!",
+            string.format("Finished checking Elf1-Elf12! Found: %d/12 | Held Prompts: %d", foundCount, triggeredCount),
+            7
+        )
+    end)
+end)
 
 -- CLIENT TAB
-ClientTab:CreateSection("Custom Audio Player")
-ClientTab:CreateInput({
-    Name = "Audio ID",
-    CurrentValue = "",
-    PlaceholderText = "18483545",
-    RemoveTextAfterFocusLost = false,
-    Flag = "AudioIDInput",
-    Callback = function(text)
-        customAudioId = tostring(text or ""):gsub("%D", "")
-    end,
-})
+makeSection(ClientTab, "Custom Audio Player")
+makeInput(ClientTab, "Audio ID", "", "18483545", "AudioIDInput", function(text)
+    customAudioId = tostring(text or ""):gsub("%D", "")
+end)
 
-ClientTab:CreateButton({
-    Name = "Play Custom Audio",
-    Callback = function()
-        if customAudioId == "" then
-            Notify("Error", "Please enter a valid numeric Audio ID first!", 3)
+makeButton(ClientTab, "Play Custom Audio", function()
+    if customAudioId == "" then
+        Notify("Error", "Please enter a valid numeric Audio ID first!", 3)
+        return
+    end
+    if activeCustomSound then
+        pcall(function()
+            activeCustomSound:Stop()
+            activeCustomSound:Destroy()
+        end)
+        activeCustomSound = nil
+    end
+    originalVolumes = {}
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj and obj:IsA("Sound") then
+            originalVolumes[obj] = obj.Volume
+            obj.Volume = 0
+        end
+    end
+    for _, obj in ipairs(SoundService:GetDescendants()) do
+        if obj and obj:IsA("Sound") then
+            originalVolumes[obj] = obj.Volume
+            obj.Volume = 0
+        end
+    end
+    local sound = Instance.new("Sound")
+    sound.SoundId = "rbxassetid://" .. customAudioId
+    sound.Volume = 1
+    sound.Looped = true
+    sound.Parent = SoundService
+    pcall(function() sound:Play() end)
+    activeCustomSound = sound
+    Notify("Audio Playing", "Custom audio playing locally. Game music muted.", 4)
+end)
+
+makeButton(ClientTab, "Stop Custom Audio & Restore Game Music", function()
+    if activeCustomSound then
+        pcall(function()
+            activeCustomSound:Stop()
+            activeCustomSound:Destroy()
+        end)
+        activeCustomSound = nil
+    end
+    for sound, vol in pairs(originalVolumes) do
+        if sound and sound.Parent then
+            pcall(function() sound.Volume = vol end)
+        end
+    end
+    originalVolumes = {}
+    Notify("Audio Stopped", "Custom audio stopped and game music restored.", 3)
+end)
+
+makeSection(ClientTab, "Client-Side Morph")
+makeInput(ClientTab, "Target Username", "", "Username...", "MorphUsernameInput", function(text)
+    morphTargetName = tostring(text or "")
+end)
+
+makeButton(ClientTab, "Morph into Player", function()
+    if morphTargetName == "" then
+        Notify("Error", "Please enter a username first!", 3)
+        return
+    end
+    task.spawn(function()
+        local queryLower = string.lower(morphTargetName)
+        local targetPlayer = nil
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p and (string.lower(tostring(p.Name or "")) == queryLower or string.lower(tostring(p.DisplayName or "")) == queryLower) then
+                targetPlayer = p
+                break
+            end
+        end
+        local localChar, _, humanoid = getCharacterParts()
+        if not localChar or not humanoid then
+            Notify("Morph Error", "Your character is missing!", 4)
             return
         end
-        if activeCustomSound then
-            pcall(function()
-                activeCustomSound:Stop()
-                activeCustomSound:Destroy()
-            end)
-            activeCustomSound = nil
-        end
-        originalVolumes = {}
-        for _, obj in ipairs(workspace:GetDescendants()) do
-            if obj and obj:IsA("Sound") then
-                originalVolumes[obj] = obj.Volume
-                obj.Volume = 0
-            end
-        end
-        for _, obj in ipairs(SoundService:GetDescendants()) do
-            if obj and obj:IsA("Sound") then
-                originalVolumes[obj] = obj.Volume
-                obj.Volume = 0
-            end
-        end
-        local sound = Instance.new("Sound")
-        sound.SoundId = "rbxassetid://" .. customAudioId
-        sound.Volume = 1
-        sound.Looped = true
-        sound.Parent = SoundService
-        pcall(function() sound:Play() end)
-        activeCustomSound = sound
-        Notify("Audio Playing", "Custom audio playing locally. Game music muted.", 4)
-    end,
-})
 
-ClientTab:CreateButton({
-    Name = "Stop Custom Audio & Restore Game Music",
-    Callback = function()
-        if activeCustomSound then
-            pcall(function()
-                activeCustomSound:Stop()
-                activeCustomSound:Destroy()
-            end)
-            activeCustomSound = nil
-        end
-        for sound, vol in pairs(originalVolumes) do
-            if sound and sound.Parent then
-                pcall(function() sound.Volume = vol end)
-            end
-        end
-        originalVolumes = {}
-        Notify("Audio Stopped", "Custom audio stopped and game music restored.", 3)
-    end,
-})
-
-ClientTab:CreateSection("Client-Side Morph")
-ClientTab:CreateInput({
-    Name = "Target Username",
-    CurrentValue = "",
-    PlaceholderText = "Username...",
-    RemoveTextAfterFocusLost = false,
-    Flag = "MorphUsernameInput",
-    Callback = function(text)
-        morphTargetName = tostring(text or "")
-    end,
-})
-
-ClientTab:CreateButton({
-    Name = "Morph into Player",
-    Callback = function()
-        if morphTargetName == "" then
-            Notify("Error", "Please enter a username first!", 3)
-            return
-        end
-        task.spawn(function()
-            local queryLower = string.lower(morphTargetName)
-            local targetPlayer = nil
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p and (string.lower(tostring(p.Name or "")) == queryLower or string.lower(tostring(p.DisplayName or "")) == queryLower) then
-                    targetPlayer = p
-                    break
+        if targetPlayer and targetPlayer.Character then
+            local targetChar = targetPlayer.Character
+            for _, v in ipairs(localChar:GetChildren()) do
+                if v and (v:IsA("Accessory") or v:IsA("Clothing") or v:IsA("ShirtGraphic") or v:IsA("BodyColors")) then
+                    v:Destroy()
                 end
             end
-            local localChar, _, humanoid = getCharacterParts()
-            if not localChar or not humanoid then
-                Notify("Morph Error", "Your character is missing!", 4)
+            for _, v in ipairs(targetChar:GetChildren()) do
+                if v and (v:IsA("Accessory") or v:IsA("Clothing") or v:IsA("ShirtGraphic") or v:IsA("BodyColors")) then
+                    v:Clone().Parent = localChar
+                end
+            end
+            local targetHead = targetChar:FindFirstChild("Head")
+            local localHead = localChar:FindFirstChild("Head")
+            if targetHead and localHead then
+                local targetFace = targetHead:FindFirstChildOfClass("Decal")
+                local localFace = localHead:FindFirstChildOfClass("Decal")
+                if targetFace then
+                    if localFace then
+                        localFace.Texture = targetFace.Texture
+                    else
+                        targetFace:Clone().Parent = localHead
+                    end
+                end
+            end
+            Notify("Morph Success", "Locally morphed into " .. tostring(targetPlayer.DisplayName) .. "!", 4)
+        else
+            local successId, targetUserId = pcall(function()
+                return Players:GetUserIdFromNameAsync(morphTargetName)
+            end)
+            if not successId or not targetUserId then
+                Notify("Morph Error", "Could not find user: " .. morphTargetName, 4)
                 return
             end
-
-            if targetPlayer and targetPlayer.Character then
-                local targetChar = targetPlayer.Character
-                for _, v in ipairs(localChar:GetChildren()) do
-                    if v and (v:IsA("Accessory") or v:IsA("Clothing") or v:IsA("ShirtGraphic") or v:IsA("BodyColors")) then
-                        v:Destroy()
-                    end
-                end
-                for _, v in ipairs(targetChar:GetChildren()) do
-                    if v and (v:IsA("Accessory") or v:IsA("Clothing") or v:IsA("ShirtGraphic") or v:IsA("BodyColors")) then
-                        v:Clone().Parent = localChar
-                    end
-                end
-                local targetHead = targetChar:FindFirstChild("Head")
-                local localHead = localChar:FindFirstChild("Head")
-                if targetHead and localHead then
-                    local targetFace = targetHead:FindFirstChildOfClass("Decal")
-                    local localFace = localHead:FindFirstChildOfClass("Decal")
-                    if targetFace then
-                        if localFace then
-                            localFace.Texture = targetFace.Texture
-                        else
-                            targetFace:Clone().Parent = localHead
-                        end
-                    end
-                end
-                Notify("Morph Success", "Locally morphed into " .. tostring(targetPlayer.DisplayName) .. "!", 4)
-            else
-                local successId, targetUserId = pcall(function()
-                    return Players:GetUserIdFromNameAsync(morphTargetName)
-                end)
-                if not successId or not targetUserId then
-                    Notify("Morph Error", "Could not find user: " .. morphTargetName, 4)
-                    return
-                end
-                local successDesc, humanoidDesc = pcall(function()
-                    return Players:GetHumanoidDescriptionFromUserId(targetUserId)
-                end)
-                if not successDesc or not humanoidDesc then
-                    Notify("Morph Error", "Failed to load appearance (restricted items).", 4)
-                    return
-                end
-                local successApply = pcall(function()
-                    humanoid:ApplyDescription(humanoidDesc)
-                end)
-                if successApply then
-                    Notify("Morph Success", "Locally morphed into " .. morphTargetName .. "!", 4)
-                else
-                    Notify("Morph Error", "Failed to apply description locally.", 4)
-                end
+            local successDesc, humanoidDesc = pcall(function()
+                return Players:GetHumanoidDescriptionFromUserId(targetUserId)
+            end)
+            if not successDesc or not humanoidDesc then
+                Notify("Morph Error", "Failed to load appearance (restricted items).", 4)
+                return
             end
-        end)
-    end,
-})
+            local successApply = pcall(function()
+                humanoid:ApplyDescription(humanoidDesc)
+            end)
+            if successApply then
+                Notify("Morph Success", "Locally morphed into " .. morphTargetName .. "!", 4)
+            else
+                Notify("Morph Error", "Failed to apply description locally.", 4)
+            end
+        end
+    end)
+end)
 
 -- AUTOMATION TAB
-AutomationTab:CreateSection("Anti-Ban Protection")
+makeSection(AutomationTab, "Anti-Ban Protection")
 local function applyAntiBan(state)
     local active = state == true
     getgenv().AntiBanEnabled = active
     cfg.AntiBanEnabled = active
 end
 
-local antiBanToggle = AutomationTab:CreateToggle({
-    Name = "Anti-Ban Safe Mode",
-    CurrentValue = cfg.AntiBanEnabled,
-    Flag = "AntiBanToggle",
-    Callback = function(state)
-        applyAntiBan(state)
-        if not isSyncingUI then
-            Notify("Anti-Ban", state and "Anti-Ban Safe Mode Enabled!" or "Anti-Ban Safe Mode Disabled!", 3)
-        end
-    end,
-})
+local antiBanToggle = makeToggle(AutomationTab, "Anti-Ban Safe Mode", cfg.AntiBanEnabled, "AntiBanToggle", function(state)
+    applyAntiBan(state)
+    if not isSyncingUI then
+        Notify("Anti-Ban", state and "Anti-Ban Safe Mode Enabled!" or "Anti-Ban Safe Mode Disabled!", 3)
+    end
+end)
 
-AutomationTab:CreateSection("Stand & Begging Tasks")
-AutomationTab:CreateButton({
-    Name = "Claim Stand",
-    Callback = function()
-        if not getgenv().AntiBanEnabled then
-            Notify("Ban Warning", "Warning! There is a chance that you can get banned", 4)
-        end
-        local successClaim = AttemptClaimStand()
-        if successClaim then
-            Notify("Claim Stand", "Successfully claimed stand and returned!", 3)
-        elseif HasClaimedStand() then
-            Notify("Claim Stand", "You already own a valid player stand!", 4)
-        else
-            Notify("Claim Stand", "Could not locate a claimable stand!", 4)
-        end
-    end,
-})
+makeSection(AutomationTab, "Stand & Begging Tasks")
+makeButton(AutomationTab, "Claim Stand", function()
+    if not getgenv().AntiBanEnabled then
+        Notify("Ban Warning", "Warning! There is a chance that you can get banned", 4)
+    end
+    local successClaim = AttemptClaimStand()
+    if successClaim then
+        Notify("Claim Stand", "Successfully claimed stand and returned!", 3)
+    elseif HasClaimedStand() then
+        Notify("Claim Stand", "You already own a valid player stand!", 4)
+    else
+        Notify("Claim Stand", "Could not locate a claimable stand!", 4)
+    end
+end)
 
 applyAutoClaimStand = function(state)
     cfg.AutoClaimStand = state == true
@@ -1597,78 +1573,44 @@ applyAutoClaimStand = function(state)
     end
 end
 
-local autoClaimStandToggle = AutomationTab:CreateToggle({
-    Name = "Auto Claim Stand",
-    CurrentValue = cfg.AutoClaimStand,
-    Flag = "AutoClaimStandToggle",
-    Callback = function(state)
-        applyAutoClaimStand(state)
-    end,
-})
+local autoClaimStandToggle = makeToggle(AutomationTab, "Auto Claim Stand", cfg.AutoClaimStand, "AutoClaimStandToggle", function(state)
+    applyAutoClaimStand(state)
+end)
 
-local avoidObstaclesToggle = AutomationTab:CreateToggle({
-    Name = "Auto Avoid Obstacles [NEW]",
-    CurrentValue = cfg.AutoAvoidObstacles,
-    Flag = "AutoAvoidObstaclesToggle",
-    Callback = function(state)
-        cfg.AutoAvoidObstacles = state == true
-        if not isSyncingUI then
-            Notify("Auto Avoid", state and "Obstacle avoidance enabled!" or "Obstacle avoidance disabled.", 3)
-        end
-    end,
-})
+local avoidObstaclesToggle = makeToggle(AutomationTab, "Auto Avoid Obstacles [NEW]", cfg.AutoAvoidObstacles, "AutoAvoidObstaclesToggle", function(state)
+    cfg.AutoAvoidObstacles = state == true
+    if not isSyncingUI then
+        Notify("Auto Avoid", state and "Obstacle avoidance enabled!" or "Obstacle avoidance disabled.", 3)
+    end
+end)
 
-local begMultiChatToggle = AutomationTab:CreateToggle({
-    Name = "Auto Beg Multi-Chat Spammer [NEW]",
-    CurrentValue = cfg.AutoBegMultiChat,
-    Flag = "AutoBegMultiChatToggle",
-    Callback = function(state)
-        cfg.AutoBegMultiChat = state == true
-        if not isSyncingUI then
-            Notify("Multi-Chat Beg", state and "Multi-Chat Auto Beg enabled!" or "Single message mode active.", 3)
-        end
-    end,
-})
+local begMultiChatToggle = makeToggle(AutomationTab, "Auto Beg Multi-Chat Spammer [NEW]", cfg.AutoBegMultiChat, "AutoBegMultiChatToggle", function(state)
+    cfg.AutoBegMultiChat = state == true
+    if not isSyncingUI then
+        Notify("Multi-Chat Beg", state and "Multi-Chat Auto Beg enabled!" or "Single message mode active.", 3)
+    end
+end)
 
 for i = 1, 5 do
-    AutomationTab:CreateInput({
-        Name = "Auto Beg Chat Message " .. tostring(i),
-        CurrentValue = autoBegChatMessages[i],
-        PlaceholderText = "Enter message...",
-        RemoveTextAfterFocusLost = false,
-        Flag = "AutoBegChatMsg" .. tostring(i),
-        Callback = function(text)
-            if type(text) == "string" and text ~= "" then
-                autoBegChatMessages[i] = text
-            end
-        end,
-    })
+    makeInput(AutomationTab, "Auto Beg Chat Message " .. tostring(i), autoBegChatMessages[i], "Enter message...", "AutoBegChatMsg" .. tostring(i), function(text)
+        if type(text) == "string" and text ~= "" then
+            autoBegChatMessages[i] = text
+        end
+    end)
 end
 
-local begSayToggle = AutomationTab:CreateToggle({
-    Name = "Auto Beg Say Toggle",
-    CurrentValue = autoBegSayEnabled,
-    Flag = "AutoBegSayToggle",
-    Callback = function(state)
-        autoBegSayEnabled = state == true
-        if not isSyncingUI then
-            Notify("Auto Beg Say", state and "Target greeting enabled!" or "Target greeting disabled.", 3)
-        end
-    end,
-})
+local begSayToggle = makeToggle(AutomationTab, "Auto Beg Say Toggle", autoBegSayEnabled, "AutoBegSayToggle", function(state)
+    autoBegSayEnabled = state == true
+    if not isSyncingUI then
+        Notify("Auto Beg Say", state and "Target greeting enabled!" or "Target greeting disabled.", 3)
+    end
+end)
 
-AutomationTab:CreateInput({
-    Name = "Auto Beg Greeting Message",
-    CurrentValue = autoBegMessageTemplate,
-    PlaceholderText = "Hello %s, donate please!",
-    RemoveTextAfterFocusLost = false,
-    Flag = "AutoBegGreetingInput",
-    Callback = function(text)
-        if type(text) == "string" and text ~= "" then
-            autoBegMessageTemplate = text
-        end
-    end,
-})
+makeInput(AutomationTab, "Auto Beg Greeting Message", autoBegMessageTemplate, "Hello %s, donate please!", "AutoBegGreetingInput", function(text)
+    if type(text) == "string" and text ~= "" then
+        autoBegMessageTemplate = text
+    end
+end)
 
 applyAutoBeg = function(state)
     local active = state == true
@@ -1879,84 +1821,62 @@ applyAutoBeg = function(state)
     end
 end
 
-local autoBegToggle = AutomationTab:CreateToggle({
-    Name = "Auto Beg",
-    CurrentValue = cfg.AutoBeg,
-    Flag = "AutoBegToggle",
-    Callback = function(state)
-        applyAutoBeg(state)
-    end,
-})
+local autoBegToggle = makeToggle(AutomationTab, "Auto Beg", cfg.AutoBeg, "AutoBegToggle", function(state)
+    applyAutoBeg(state)
+end)
 
-AutomationTab:CreateSection("Advanced Automation & Chat")
+makeSection(AutomationTab, "Advanced Automation & Chat")
 local autoEquipSign = false
 local charAddedConn
-AutomationTab:CreateToggle({
-    Name = "Auto Equip Sign on Spawn",
-    CurrentValue = false,
-    Flag = "AutoEquipSignToggle",
-    Callback = function(state)
-        autoEquipSign = state == true
-        if charAddedConn then charAddedConn:Disconnect() charAddedConn = nil end
-        if autoEquipSign and LocalPlayer then
-            if not getgenv().AntiBanEnabled then
-                Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
-            end
-            charAddedConn = LocalPlayer.CharacterAdded:Connect(function(char)
-                if not autoEquipSign or not char then return end
-                task.wait(1.5)
-                local humanoid = char:FindFirstChildOfClass("Humanoid")
-                if humanoid then
-                    local bp = LocalPlayer:FindFirstChild("Backpack")
-                    local signTool = (bp and bp:FindFirstChild("DonationSign")) or char:FindFirstChild("DonationSign")
-                    if signTool then
-                        pcall(function() humanoid:EquipTool(signTool) end)
-                    end
-                end
-            end)
-            Notify("Auto Equip", "Auto Equip Sign enabled!", 3)
+makeToggle(AutomationTab, "Auto Equip Sign on Spawn", false, "AutoEquipSignToggle", function(state)
+    autoEquipSign = state == true
+    if charAddedConn then charAddedConn:Disconnect() charAddedConn = nil end
+    if autoEquipSign and LocalPlayer then
+        if not getgenv().AntiBanEnabled then
+            Notify("Ban Warning", "Warning! There is a chance that you can get banned", 3)
         end
-    end,
-})
+        charAddedConn = LocalPlayer.CharacterAdded:Connect(function(char)
+            if not autoEquipSign or not char then return end
+            task.wait(1.5)
+            local humanoid = char:FindFirstChildOfClass("Humanoid")
+            if humanoid then
+                local bp = LocalPlayer:FindFirstChild("Backpack")
+                local signTool = (bp and bp:FindFirstChild("DonationSign")) or char:FindFirstChild("DonationSign")
+                if signTool then
+                    pcall(function() humanoid:EquipTool(signTool) end)
+                end
+            end
+        end)
+        Notify("Auto Equip", "Auto Equip Sign enabled!", 3)
+    end
+end)
 
 local autoRejoin = false
 local rejoinConn
-AutomationTab:CreateToggle({
-    Name = "Auto Rejoin on Kick",
-    CurrentValue = false,
-    Flag = "AutoRejoinToggle",
-    Callback = function(state)
-        autoRejoin = state == true
-        if rejoinConn then rejoinConn:Disconnect() rejoinConn = nil end
-        if autoRejoin then
-            pcall(function()
-                local coreGui = game:GetService("CoreGui")
-                rejoinConn = coreGui.ChildAdded:Connect(function(child)
-                    if autoRejoin and child and (child.Name == "RobloxPromptGui" or child.Name == "ErrorPrompt") then
-                        task.wait(2)
-                        hopToServerId(nil)
-                    end
-                end)
+makeToggle(AutomationTab, "Auto Rejoin on Kick", false, "AutoRejoinToggle", function(state)
+    autoRejoin = state == true
+    if rejoinConn then rejoinConn:Disconnect() rejoinConn = nil end
+    if autoRejoin then
+        pcall(function()
+            local coreGui = game:GetService("CoreGui")
+            rejoinConn = coreGui.ChildAdded:Connect(function(child)
+                if autoRejoin and child and (child.Name == "RobloxPromptGui" or child.Name == "ErrorPrompt") then
+                    task.wait(2)
+                    hopToServerId(nil)
+                end
             end)
-            Notify("Auto Rejoin", "Auto Rejoin enabled!", 3)
-        end
-    end,
-})
+        end)
+        Notify("Auto Rejoin", "Auto Rejoin enabled!", 3)
+    end
+end)
 
-AutomationTab:CreateSection("Custom Auto Spam Messages")
+makeSection(AutomationTab, "Custom Auto Spam Messages")
 for i = 1, 5 do
-    AutomationTab:CreateInput({
-        Name = "Spam Message " .. tostring(i),
-        CurrentValue = autoChatMessages[i],
-        PlaceholderText = "Enter message...",
-        RemoveTextAfterFocusLost = false,
-        Flag = "SpamMsgInput" .. tostring(i),
-        Callback = function(text)
-            if type(text) == "string" and text ~= "" then
-                autoChatMessages[i] = text
-            end
-        end,
-    })
+    makeInput(AutomationTab, "Spam Message " .. tostring(i), autoChatMessages[i], "Enter message...", "SpamMsgInput" .. tostring(i), function(text)
+        if type(text) == "string" and text ~= "" then
+            autoChatMessages[i] = text
+        end
+    end)
 end
 
 applyAutoChatSpam = function(state)
@@ -1995,92 +1915,70 @@ applyAutoChatSpam = function(state)
     end
 end
 
-local autoChatSpamToggle = AutomationTab:CreateToggle({
-    Name = "Auto Chat Spammer",
-    CurrentValue = cfg.AutoChatSpam,
-    Flag = "AutoChatSpamToggle",
-    Callback = function(state)
-        applyAutoChatSpam(state)
-    end,
-})
+local autoChatSpamToggle = makeToggle(AutomationTab, "Auto Chat Spammer", cfg.AutoChatSpam, "AutoChatSpamToggle", function(state)
+    applyAutoChatSpam(state)
+end)
 
 -- HOP TAB
-HopTab:CreateSection("Server Hopping Tasks")
-HopTab:CreateButton({
-    Name = "Normal Server Hop",
-    Callback = function()
-        Notify("Server Hop", "Searching for a new server...", 3)
-        task.spawn(function()
-            local servers = fetchServers(game.PlaceId, "Desc", 1)
-            if servers and #servers > 0 then
-                hopToServerId(servers[math.random(1, #servers)].id)
-            else
-                hopToServerId(nil)
-            end
-        end)
-    end,
-})
+makeSection(HopTab, "Server Hopping Tasks")
+makeButton(HopTab, "Normal Server Hop", function()
+    Notify("Server Hop", "Searching for a new server...", 3)
+    task.spawn(function()
+        local servers = fetchServers(game.PlaceId, "Desc", 1)
+        if servers and #servers > 0 then
+            hopToServerId(servers[math.random(1, #servers)].id)
+        else
+            hopToServerId(nil)
+        end
+    end)
+end)
 
-HopTab:CreateButton({
-    Name = "Small Server Hop",
-    Callback = function()
-        Notify("Small Server Hop", "Searching for low-player servers...", 3)
-        task.spawn(function()
-            local servers, err = fetchServers(game.PlaceId, "Asc", 5)
-            if not servers then
-                Notify("Error", tostring(err), 4)
-                return
-            end
-            if #servers > 0 then
-                local chosen = servers[1]
-                Notify("Small Server Hop", "Found server with " .. tostring(chosen.playing) .. " players! Teleporting...", 3)
-                hopToServerId(chosen.id)
-            else
-                Notify("Server Hop Failed", "Could not find a smaller server right now.", 4)
-            end
-        end)
-    end,
-})
+makeButton(HopTab, "Small Server Hop", function()
+    Notify("Small Server Hop", "Searching for low-player servers...", 3)
+    task.spawn(function()
+        local servers, err = fetchServers(game.PlaceId, "Asc", 5)
+        if not servers then
+            Notify("Error", tostring(err), 4)
+            return
+        end
+        if #servers > 0 then
+            local chosen = servers[1]
+            Notify("Small Server Hop", "Found server with " .. tostring(chosen.playing) .. " players! Teleporting...", 3)
+            hopToServerId(chosen.id)
+        else
+            Notify("Server Hop Failed", "Could not find a smaller server right now.", 4)
+        end
+    end)
+end)
 
-HopTab:CreateButton({
-    Name = "Hop To Most Players Server [NEW]",
-    Callback = function()
-        Notify("Most Players Hop", "Searching for high-player servers...", 3)
-        task.spawn(function()
-            local servers, err = fetchServers(game.PlaceId, "Desc", 1)
-            if not servers then
-                Notify("Error", tostring(err), 4)
-                return
-            end
-            if #servers > 0 then
-                local best = servers[1]
-                for _, s in ipairs(servers) do
-                    if s.playing > best.playing then
-                        best = s
-                    end
+makeButton(HopTab, "Hop To Most Players Server [NEW]", function()
+    Notify("Most Players Hop", "Searching for high-player servers...", 3)
+    task.spawn(function()
+        local servers, err = fetchServers(game.PlaceId, "Desc", 1)
+        if not servers then
+            Notify("Error", tostring(err), 4)
+            return
+        end
+        if #servers > 0 then
+            local best = servers[1]
+            for _, s in ipairs(servers) do
+                if s.playing > best.playing then
+                    best = s
                 end
-                Notify("Server Found", "Teleporting to server with " .. tostring(best.playing) .. " players!", 3)
-                hopToServerId(best.id)
-            else
-                Notify("Server Hop Failed", "Could not find a populated server right now.", 4)
             end
-        end)
-    end,
-})
+            Notify("Server Found", "Teleporting to server with " .. tostring(best.playing) .. " players!", 3)
+            hopToServerId(best.id)
+        else
+            Notify("Server Hop Failed", "Could not find a populated server right now.", 4)
+        end
+    end)
+end)
 
-HopTab:CreateSection("Timed Auto Server Hop [NEW]")
-local timedHopSlider = HopTab:CreateSlider({
-    Name = "Timed Hop Interval (Minutes)",
-    Range = { 1, 60 },
-    Increment = 1,
-    Suffix = " min",
-    CurrentValue = cfg.TimedHopDelay,
-    Flag = "TimedHopIntervalSlider",
-    Callback = function(minutes)
-        timedHopMinutes = tonumber(minutes) or 15
-        cfg.TimedHopDelay = timedHopMinutes
-    end,
-})
+makeSection(HopTab, "Timed Auto Server Hop [NEW]")
+local timedHopSlider = makeSlider(HopTab, "Timed Hop Interval (Minutes)", 1, 60, 1, " min", cfg.TimedHopDelay, "TimedHopIntervalSlider", function(minutes)
+    timedHopMinutes = tonumber(minutes) or 15
+    cfg.TimedHopDelay = timedHopMinutes
+end)
 
 local timedHopGeneration = 0
 local function startTimedServerHop()
@@ -2108,28 +2006,23 @@ local function startTimedServerHop()
     end)
 end
 
-local timedHopToggle = HopTab:CreateToggle({
-    Name = "Timed Auto Server Hop [NEW]",
-    CurrentValue = cfg.TimedServerHop,
-    Flag = "TimedAutoServerHopToggle",
-    Callback = function(state)
-        cfg.TimedServerHop = state == true
-        if cfg.TimedServerHop then
-            if not isSyncingUI then
-                Notify("Timed Hop Enabled", "Will server hop every " .. tostring(timedHopMinutes) .. " minutes.", 4)
-            end
-            startTimedServerHop()
-        else
-            timedHopGeneration = timedHopGeneration + 1
-            if not isSyncingUI then
-                Notify("Timed Hop Disabled", "Timed auto server hop turned off.", 3)
-            end
+local timedHopToggle = makeToggle(HopTab, "Timed Auto Server Hop [NEW]", cfg.TimedServerHop, "TimedAutoServerHopToggle", function(state)
+    cfg.TimedServerHop = state == true
+    if cfg.TimedServerHop then
+        if not isSyncingUI then
+            Notify("Timed Hop Enabled", "Will server hop every " .. tostring(timedHopMinutes) .. " minutes.", 4)
         end
-    end,
-})
+        startTimedServerHop()
+    else
+        timedHopGeneration = timedHopGeneration + 1
+        if not isSyncingUI then
+            Notify("Timed Hop Disabled", "Timed auto server hop turned off.", 3)
+        end
+    end
+end)
 
 -- TELEPORT TAB
-TeleportTab:CreateSection("Location Teleports")
+makeSection(TeleportTab, "Location Teleports")
 local function TeleportToTarget(targetObj, displayName)
     if not getgenv().AntiBanEnabled then
         Notify("Ban Warning", "Warning! There is a chance that you can get banned", 4)
@@ -2145,127 +2038,101 @@ local function TeleportToTarget(targetObj, displayName)
     end
 end
 
-TeleportTab:CreateButton({
-    Name = "Teleport To RNG",
-    Callback = function()
-        TeleportToTarget(workspace:FindFirstChild("RNGButton", true), "RNGButton")
-    end,
-})
+makeButton(TeleportTab, "Teleport To RNG", function()
+    TeleportToTarget(workspace:FindFirstChild("RNGButton", true), "RNGButton")
+end)
 
-TeleportTab:CreateButton({
-    Name = "Teleport To SoccerBall",
-    Callback = function()
-        TeleportToTarget(workspace:FindFirstChild("SoccerBall", true), "SoccerBall")
-    end,
-})
+makeButton(TeleportTab, "Teleport To SoccerBall", function()
+    TeleportToTarget(workspace:FindFirstChild("SoccerBall", true), "SoccerBall")
+end)
 
 -- VISUAL TAB
-VisualTab:CreateSection("Performance & Graphics")
-VisualTab:CreateToggle({
-    Name = "Anti Lag / FPS Boost",
-    CurrentValue = false,
-    Flag = "AntiLagToggle",
-    Callback = function(state)
-        if state then
-            pcall(function()
-                Lighting.GlobalShadows = false
-                Lighting.FogEnd = 9e9
-                for _, v in ipairs(Lighting:GetChildren()) do
-                    if v and v:IsA("PostEffect") then
-                        v.Enabled = false
-                    end
-                end
-                for _, obj in ipairs(workspace:GetDescendants()) do
-                    if obj then
-                        if obj:IsA("BasePart") then
-                            obj.Material = Enum.Material.SmoothPlastic
-                            obj.Reflectance = 0
-                        elseif obj:IsA("Decal") or obj:IsA("Texture") then
-                            obj.Texture = ""
-                        elseif obj:IsA("ParticleEmitter") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
-                            obj.Enabled = false
-                        end
-                    end
-                end
-            end)
-            Notify("FPS Boost", "Anti Lag applied successfully!", 3)
-        else
-            Notify("FPS Boost", "Rejoin the game to restore default graphics.", 3)
-        end
-    end,
-})
-
-local origBrightness, origClock, origShadows
-VisualTab:CreateToggle({
-    Name = "Full Bright",
-    CurrentValue = false,
-    Flag = "FullBrightToggle",
-    Callback = function(state)
-        if state then
-            origBrightness = Lighting.Brightness
-            origClock = Lighting.ClockTime
-            origShadows = Lighting.GlobalShadows
-            Lighting.Brightness = 2
-            Lighting.ClockTime = 14
+makeSection(VisualTab, "Performance & Graphics")
+makeToggle(VisualTab, "Anti Lag / FPS Boost", false, "AntiLagToggle", function(state)
+    if state then
+        pcall(function()
             Lighting.GlobalShadows = false
-            Notify("Full Bright", "Full Bright enabled!", 3)
-        else
-            if origBrightness ~= nil then Lighting.Brightness = origBrightness end
-            if origClock ~= nil then Lighting.ClockTime = origClock end
-            if origShadows ~= nil then Lighting.GlobalShadows = origShadows end
-        end
-    end,
-})
-
-local fpsPingDisplay = false
-VisualTab:CreateToggle({
-    Name = "FPS & Ping Display",
-    CurrentValue = false,
-    Flag = "FPSPingToggle",
-    Callback = function(state)
-        fpsPingDisplay = state == true
-        if fpsPingDisplay then
-            task.spawn(function()
-                while fpsPingDisplay do
-                    local dt = RunService.RenderStepped:Wait()
-                    local fps = dt > 0 and math.floor(1 / dt) or 0
-                    local ping = 0
-                    pcall(function()
-                        local net = Stats:FindFirstChild("Network")
-                        local serverStats = net and net:FindFirstChild("ServerStatsItem")
-                        local dataPing = serverStats and serverStats:FindFirstChild("Data Ping")
-                        if dataPing and type(dataPing.GetValue) == "function" then
-                            ping = math.floor(dataPing:GetValue())
-                        end
-                    end)
-                    Notify("Performance Stats", string.format("FPS: %d | Ping: %d ms", fps, ping), 2)
-                    task.wait(6)
+            Lighting.FogEnd = 9e9
+            for _, v in ipairs(Lighting:GetChildren()) do
+                if v and v:IsA("PostEffect") then
+                    v.Enabled = false
                 end
-            end)
-            Notify("Stats", "FPS & Ping Tracker started!", 3)
-        end
-    end,
-})
-
-VisualTab:CreateSection("Player Visibility")
-VisualTab:CreateToggle({
-    Name = "Hide Other Players",
-    CurrentValue = false,
-    Flag = "HidePlayersToggle",
-    Callback = function(state)
-        getgenv().HideOthers = state == true
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p and p ~= LocalPlayer and p.Character then
-                for _, part in ipairs(p.Character:GetDescendants()) do
-                    if part and (part:IsA("BasePart") or part:IsA("Decal")) then
-                        pcall(function() part.Transparency = getgenv().HideOthers and 1 or 0 end)
+            end
+            for _, obj in ipairs(workspace:GetDescendants()) do
+                if obj then
+                    if obj:IsA("BasePart") then
+                        obj.Material = Enum.Material.SmoothPlastic
+                        obj.Reflectance = 0
+                    elseif obj:IsA("Decal") or obj:IsA("Texture") then
+                        obj.Texture = ""
+                    elseif obj:IsA("ParticleEmitter") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
+                        obj.Enabled = false
                     end
                 end
             end
+        end)
+        Notify("FPS Boost", "Anti Lag applied successfully!", 3)
+    else
+        Notify("FPS Boost", "Rejoin the game to restore default graphics.", 3)
+    end
+end)
+
+local origBrightness, origClock, origShadows
+makeToggle(VisualTab, "Full Bright", false, "FullBrightToggle", function(state)
+    if state then
+        origBrightness = Lighting.Brightness
+        origClock = Lighting.ClockTime
+        origShadows = Lighting.GlobalShadows
+        Lighting.Brightness = 2
+        Lighting.ClockTime = 14
+        Lighting.GlobalShadows = false
+        Notify("Full Bright", "Full Bright enabled!", 3)
+    else
+        if origBrightness ~= nil then Lighting.Brightness = origBrightness end
+        if origClock ~= nil then Lighting.ClockTime = origClock end
+        if origShadows ~= nil then Lighting.GlobalShadows = origShadows end
+    end
+end)
+
+local fpsPingDisplay = false
+makeToggle(VisualTab, "FPS & Ping Display", false, "FPSPingToggle", function(state)
+    fpsPingDisplay = state == true
+    if fpsPingDisplay then
+        task.spawn(function()
+            while fpsPingDisplay do
+                local dt = RunService.RenderStepped:Wait()
+                local fps = dt > 0 and math.floor(1 / dt) or 0
+                local ping = 0
+                pcall(function()
+                    local net = Stats:FindFirstChild("Network")
+                    local serverStats = net and net:FindFirstChild("ServerStatsItem")
+                    local dataPing = serverStats and serverStats:FindFirstChild("Data Ping")
+                    if dataPing and type(dataPing.GetValue) == "function" then
+                        ping = math.floor(dataPing:GetValue())
+                    end
+                end)
+                Notify("Performance Stats", string.format("FPS: %d | Ping: %d ms", fps, ping), 2)
+                task.wait(6)
+            end
+        end)
+        Notify("Stats", "FPS & Ping Tracker started!", 3)
+    end
+end)
+
+makeSection(VisualTab, "Player Visibility")
+makeToggle(VisualTab, "Hide Other Players", false, "HidePlayersToggle", function(state)
+    getgenv().HideOthers = state == true
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p and p ~= LocalPlayer and p.Character then
+            for _, part in ipairs(p.Character:GetDescendants()) do
+                if part and (part:IsA("BasePart") or part:IsA("Decal")) then
+                    pcall(function() part.Transparency = getgenv().HideOthers and 1 or 0 end)
+                end
+            end
         end
-        Notify("Hide Players", getgenv().HideOthers and "Hidden other players!" or "Showed other players!", 3)
-    end,
-})
+    end
+    Notify("Hide Players", getgenv().HideOthers and "Hidden other players!" or "Showed other players!", 3)
+end)
 
 Players.PlayerAdded:Connect(function(p)
     if not p then return end
@@ -2281,7 +2148,7 @@ Players.PlayerAdded:Connect(function(p)
     end)
 end)
 
-VisualTab:CreateSection("Player ESP")
+makeSection(VisualTab, "Player ESP")
 local espEnabled = false
 local espObjects = {}
 local espLabels = {}
@@ -2353,218 +2220,143 @@ local function hookPlayerESP(plr)
     end))
 end
 
-VisualTab:CreateToggle({
-    Name = "Player ESP",
-    CurrentValue = false,
-    Flag = "PlayerESPToggle",
-    Callback = function(state)
-        espEnabled = state == true
-        if espEnabled then
-            for _, p in ipairs(Players:GetPlayers()) do
-                hookPlayerESP(p)
-            end
-            table.insert(espConnections, Players.PlayerAdded:Connect(hookPlayerESP))
-            table.insert(espConnections, Players.PlayerRemoving:Connect(removeESP))
-            task.spawn(function()
-                while espEnabled do
-                    local _, myHrp = getCharacterParts()
-                    for plr, label in pairs(espLabels) do
-                        pcall(function()
-                            local theirHrp = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-                            if myHrp and theirHrp and label and label.Parent then
-                                local dist = math.floor((myHrp.Position - theirHrp.Position).Magnitude)
-                                label.Text = tostring(plr.DisplayName) .. " (@" .. tostring(plr.Name) .. ")\n[" .. tostring(dist) .. " studs]"
-                            end
-                        end)
-                    end
-                    task.wait(0.5)
+makeToggle(VisualTab, "Player ESP", false, "PlayerESPToggle", function(state)
+    espEnabled = state == true
+    if espEnabled then
+        for _, p in ipairs(Players:GetPlayers()) do
+            hookPlayerESP(p)
+        end
+        table.insert(espConnections, Players.PlayerAdded:Connect(hookPlayerESP))
+        table.insert(espConnections, Players.PlayerRemoving:Connect(removeESP))
+        task.spawn(function()
+            while espEnabled do
+                local _, myHrp = getCharacterParts()
+                for plr, label in pairs(espLabels) do
+                    pcall(function()
+                        local theirHrp = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+                        if myHrp and theirHrp and label and label.Parent then
+                            local dist = math.floor((myHrp.Position - theirHrp.Position).Magnitude)
+                            label.Text = tostring(plr.DisplayName) .. " (@" .. tostring(plr.Name) .. ")\n[" .. tostring(dist) .. " studs]"
+                        end
+                    end)
                 end
-            end)
-            Notify("Player ESP", "Player ESP enabled!", 3)
-        else
-            for _, conn in ipairs(espConnections) do
-                pcall(function() conn:Disconnect() end)
+                task.wait(0.5)
             end
-            espConnections = {}
-            for plr in pairs(espObjects) do
-                removeESP(plr)
-            end
-            Notify("Player ESP", "Player ESP disabled!", 3)
+        end)
+        Notify("Player ESP", "Player ESP enabled!", 3)
+    else
+        for _, conn in ipairs(espConnections) do
+            pcall(function() conn:Disconnect() end)
         end
-    end,
-})
-
-VisualTab:CreateSection("RichText Formatting Generator")
-VisualTab:CreateInput({
-    Name = "Type Text",
-    CurrentValue = "",
-    PlaceholderText = "testing",
-    RemoveTextAfterFocusLost = false,
-    Flag = "RichTextInput",
-    Callback = function(text)
-        if type(text) == "string" and text ~= "" then textGenText = text end
-    end,
-})
-
-VisualTab:CreateInput({
-    Name = "Choose Font",
-    CurrentValue = "",
-    PlaceholderText = "FredokaOne",
-    RemoveTextAfterFocusLost = false,
-    Flag = "RichFontInput",
-    Callback = function(font)
-        if type(font) == "string" and font ~= "" then textGenFont = font end
-    end,
-})
-
-VisualTab:CreateInput({
-    Name = "Choose Text Color (HEX)",
-    CurrentValue = "",
-    PlaceholderText = "#ff0000",
-    RemoveTextAfterFocusLost = false,
-    Flag = "RichColorInput",
-    Callback = function(color)
-        if type(color) == "string" and color ~= "" then textGenColor = color end
-    end,
-})
-
-VisualTab:CreateSlider({
-    Name = "Stroke Thickness",
-    Range = { 1, 5 },
-    Increment = 1,
-    Suffix = " px",
-    CurrentValue = 1,
-    Flag = "StrokeThicknessSlider",
-    Callback = function(thickness)
-        textGenThickness = tonumber(thickness) or 1
-    end,
-})
-
-VisualTab:CreateButton({
-    Name = "Copy Formatted RichText",
-    Callback = function()
-        local formattedResult = string.format(
-            '<font color="%s" face="%s"><stroke color="%s" thickness="%d">%s</stroke></font>',
-            textGenColor,
-            textGenFont,
-            textGenStrokeColor,
-            textGenThickness,
-            textGenText
-        )
-        if type(setclipboard) == "function" then
-            setclipboard(formattedResult)
-            Notify("RichText Copied!", "Result: " .. formattedResult, 4)
-        else
-            Notify("Error", "Your executor does not support setclipboard!", 3)
+        espConnections = {}
+        for plr in pairs(espObjects) do
+            removeESP(plr)
         end
-    end,
-})
+        Notify("Player ESP", "Player ESP disabled!", 3)
+    end
+end)
+
+makeSection(VisualTab, "RichText Formatting Generator")
+makeInput(VisualTab, "Type Text", "", "testing", "RichTextInput", function(text)
+    if type(text) == "string" and text ~= "" then textGenText = text end
+end)
+
+makeInput(VisualTab, "Choose Font", "", "FredokaOne", "RichFontInput", function(font)
+    if type(font) == "string" and font ~= "" then textGenFont = font end
+end)
+
+makeInput(VisualTab, "Choose Text Color (HEX)", "", "#ff0000", "RichColorInput", function(color)
+    if type(color) == "string" and color ~= "" then textGenColor = color end
+end)
+
+makeSlider(VisualTab, "Stroke Thickness", 1, 5, 1, " px", 1, "StrokeThicknessSlider", function(thickness)
+    textGenThickness = tonumber(thickness) or 1
+end)
+
+makeButton(VisualTab, "Copy Formatted RichText", function()
+    local formattedResult = string.format(
+        '<font color="%s" face="%s"><stroke color="%s" thickness="%d">%s</stroke></font>',
+        textGenColor,
+        textGenFont,
+        textGenStrokeColor,
+        textGenThickness,
+        textGenText
+    )
+    if type(setclipboard) == "function" then
+        setclipboard(formattedResult)
+        Notify("RichText Copied!", "Result: " .. formattedResult, 4)
+    else
+        Notify("Error", "Your executor does not support setclipboard!", 3)
+    end
+end)
 
 -- CONFIGURE TAB
-ConfigureTab:CreateSection("Configuration Manager")
-ConfigureTab:CreateInput({
-    Name = "Configuration Name",
-    CurrentValue = "",
-    PlaceholderText = "MyConfig...",
-    RemoveTextAfterFocusLost = false,
-    Flag = "ConfigNameInput",
-    Callback = function(text)
-        if type(text) == "string" and text ~= "" then configInputName = text end
-    end,
-})
+makeSection(ConfigureTab, "Configuration Manager")
+makeInput(ConfigureTab, "Configuration Name", "", "MyConfig...", "ConfigNameInput", function(text)
+    if type(text) == "string" and text ~= "" then configInputName = text end
+end)
 
-ConfigureTab:CreateButton({
-    Name = "Save Configuration",
-    Callback = function()
-        saveConfiguration(configInputName)
-    end,
-})
+makeButton(ConfigureTab, "Save Configuration", function()
+    saveConfiguration(configInputName)
+end)
 
-local configDropdown = ConfigureTab:CreateDropdown({
-    Name = "Select Configuration",
-    Options = getSavedConfigsList(),
-    CurrentOption = { "DefaultConfig" },
-    MultipleOptions = false,
-    Flag = "SelectConfigDropdown",
-    Callback = function(selected)
-        if type(selected) == "table" then
-            selectedConfigDropdown = tostring(selected[1] or "DefaultConfig")
-        else
-            selectedConfigDropdown = tostring(selected or "DefaultConfig")
+local configDropdown = makeDropdown(ConfigureTab, "Select Configuration", getSavedConfigsList(), { "DefaultConfig" }, "SelectConfigDropdown", function(selected)
+    if type(selected) == "table" then
+        selectedConfigDropdown = tostring(selected[1] or "DefaultConfig")
+    else
+        selectedConfigDropdown = tostring(selected or "DefaultConfig")
+    end
+end)
+
+makeButton(ConfigureTab, "Refresh Config List", function()
+    pcall(function()
+        if configDropdown and type(configDropdown.Refresh) == "function" then
+            local newList = getSavedConfigsList()
+            configDropdown:Refresh(newList, newList[1] or "DefaultConfig")
         end
-    end,
-})
+    end)
+    Notify("Refreshed", "Configuration list updated!", 2)
+end)
 
-ConfigureTab:CreateButton({
-    Name = "Refresh Config List",
-    Callback = function()
-        pcall(function()
-            if configDropdown and type(configDropdown.Refresh) == "function" then
-                local newList = getSavedConfigsList()
-                configDropdown:Refresh(newList, newList[1] or "DefaultConfig")
+makeButton(ConfigureTab, "Load Selected Configuration", function()
+    loadConfiguration(selectedConfigDropdown)
+end)
+
+makeSection(ConfigureTab, "Auto Load Configuration Setting")
+makeInput(ConfigureTab, "What Configuration You Need to Auto Load", "", "ConfigName...", "AutoLoadConfigInput", function(text)
+    autoLoadConfigName = tostring(text or "")
+end)
+
+makeButton(ConfigureTab, "Set Auto Load Configuration", function()
+    if type(writefile) == "function" then
+        local ok, err = pcall(function()
+            if type(makefolder) == "function" then
+                pcall(function() makefolder("BoostHubConfigs") end)
             end
+            writefile("BoostHubConfigs/AutoLoadConfig.json", sanitizeConfigName(autoLoadConfigName))
         end)
-        Notify("Refreshed", "Configuration list updated!", 2)
-    end,
-})
-
-ConfigureTab:CreateButton({
-    Name = "Load Selected Configuration",
-    Callback = function()
-        loadConfiguration(selectedConfigDropdown)
-    end,
-})
-
-ConfigureTab:CreateSection("Auto Load Configuration Setting")
-ConfigureTab:CreateInput({
-    Name = "What Configuration You Need to Auto Load",
-    CurrentValue = "",
-    PlaceholderText = "ConfigName...",
-    RemoveTextAfterFocusLost = false,
-    Flag = "AutoLoadConfigInput",
-    Callback = function(text)
-        autoLoadConfigName = tostring(text or "")
-    end,
-})
-
-ConfigureTab:CreateButton({
-    Name = "Set Auto Load Configuration",
-    Callback = function()
-        if type(writefile) == "function" then
-            local ok, err = pcall(function()
-                if type(makefolder) == "function" then
-                    pcall(function() makefolder("BoostHubConfigs") end)
-                end
-                writefile("BoostHubConfigs/AutoLoadConfig.json", sanitizeConfigName(autoLoadConfigName))
-            end)
-            if ok then
-                Notify("Auto Load Saved", "Will auto-load configuration: " .. autoLoadConfigName, 3)
-            else
-                Notify("Error", tostring(err), 4)
-            end
+        if ok then
+            Notify("Auto Load Saved", "Will auto-load configuration: " .. autoLoadConfigName, 3)
         else
-            Notify("Error", "Executor does not support writefile!", 3)
+            Notify("Error", tostring(err), 4)
         end
-    end,
-})
+    else
+        Notify("Error", "Executor does not support writefile!", 3)
+    end
+end)
 
-ConfigureTab:CreateSection("UI Theme Settings")
-ConfigureTab:CreateDropdown({
-    Name = "UI Theme",
-    Options = { "Default", "AmberGlow", "Light", "Ocean", "Serenity" },
-    CurrentOption = { "Default" },
-    MultipleOptions = false,
-    Flag = "UIThemeDropdown",
-    Callback = function(selected)
-        local chosen = type(selected) == "table" and selected[1] or selected
-        pcall(function()
-            if Window and type(Window.ModifyTheme) == "function" then
-                Window.ModifyTheme(chosen)
-            end
-        end)
-        Notify("Theme Changed", "UI theme updated to " .. tostring(chosen), 3)
-    end,
-})
+makeSection(ConfigureTab, "UI Theme Settings")
+makeDropdown(ConfigureTab, "UI Theme", { "Default", "AmberGlow", "Light", "Ocean", "Serenity" }, { "Default" }, "UIThemeDropdown", function(selected)
+    local chosen = type(selected) == "table" and selected[1] or selected
+    pcall(function()
+        if Window and type(Window.ModifyTheme) == "function" then
+            Window.ModifyTheme(chosen)
+        elseif Window and type(Window.SetTheme) == "function" then
+            Window:SetTheme(chosen)
+        end
+    end)
+    Notify("Theme Changed", "UI theme updated to " .. tostring(chosen), 3)
+end)
 
 -- OTHER TAB
 local function loadExternalScript(url, hubName)
@@ -2587,94 +2379,78 @@ local function loadExternalScript(url, hubName)
     end
 end
 
-OtherTab:CreateSection("External Hubs & Scripts")
-OtherTab:CreateButton({
-    Name = "Prixy Hub",
-    Callback = function()
-        loadExternalScript("https://scriptblox.com/raw/FIXED-DONATIONS-PLS-WAIT-Prixy-Hub-auto-Cat-237080", "Prixy Hub")
-    end,
-})
+makeSection(OtherTab, "External Hubs & Scripts")
+makeButton(OtherTab, "Prixy Hub", function()
+    loadExternalScript("https://scriptblox.com/raw/FIXED-DONATIONS-PLS-WAIT-Prixy-Hub-auto-Cat-237080", "Prixy Hub")
+end)
 
-OtherTab:CreateButton({
-    Name = "Cookie Hub",
-    Callback = function()
-        loadExternalScript("https://raw.githubusercontent.com/bkarzhiger1-design/cookie-hub/refs/heads/main/cookie-hub.lua", "Cookie Hub")
-    end,
-})
+makeButton(OtherTab, "Cookie Hub", function()
+    loadExternalScript("https://raw.githubusercontent.com/bkarzhiger1-design/cookie-hub/refs/heads/main/cookie-hub.lua", "Cookie Hub")
+end)
 
 -- SETTINGS TAB
-SettingsTab:CreateSection("Developer Info")
-SettingsTab:CreateButton({
-    Name = "Made By xeavz | Boost Hub",
-    Callback = function()
-        Notify("Boost Hub", "Thanks for using Boost Hub by xeavz!", 3)
-    end,
-})
+makeSection(SettingsTab, "Developer Info")
+makeButton(SettingsTab, "Made By xeavz | Boost Hub", function()
+    Notify("Boost Hub", "Thanks for using Boost Hub by xeavz!", 3)
+end)
 
-SettingsTab:CreateSection("Community & Links")
+makeSection(SettingsTab, "Community & Links")
 local DiscordInvite = "https://discord.gg/gydHWv8Bx"
 local ScriptBloxLink = "https://scriptblox.com/u/guyy"
 
-SettingsTab:CreateButton({
-    Name = "Join Discord Server",
-    Callback = function()
-        if type(setclipboard) == "function" then
-            setclipboard(DiscordInvite)
-            Notify("Discord Link", "Discord invite copied to clipboard!", 3)
-        else
-            Notify("Error", "Failed to copy link.", 3)
-        end
-    end,
-})
-
-SettingsTab:CreateButton({
-    Name = "ScriptBlox Channel Link",
-    Callback = function()
-        if type(setclipboard) == "function" then
-            setclipboard(ScriptBloxLink)
-            Notify("ScriptBlox Link", "ScriptBlox link copied to clipboard!", 3)
-        else
-            Notify("Error", "Failed to copy link.", 3)
-        end
-    end,
-})
-
-SettingsTab:CreateSection("Keybinds")
-SettingsTab:CreateKeybind({
-    Name = "Toggle Key UI",
-    CurrentKeybind = "RightControl",
-    HoldToHold = false,
-    Flag = "ToggleUIKeybind",
-    Callback = function()
-    end,
-})
-
-local function safeSetElement(el, val)
-    if el and type(el.Set) == "function" then
-        pcall(function() el:Set(val) end)
+makeButton(SettingsTab, "Join Discord Server", function()
+    if type(setclipboard) == "function" then
+        setclipboard(DiscordInvite)
+        Notify("Discord Link", "Discord invite copied to clipboard!", 3)
+    else
+        Notify("Error", "Failed to copy link.", 3)
     end
+end)
+
+makeButton(SettingsTab, "ScriptBlox Channel Link", function()
+    if type(setclipboard) == "function" then
+        setclipboard(ScriptBloxLink)
+        Notify("ScriptBlox Link", "ScriptBlox link copied to clipboard!", 3)
+    else
+        Notify("Error", "Failed to copy link.", 3)
+    end
+end)
+
+makeSection(SettingsTab, "Keybinds")
+makeKeybind(SettingsTab, "Toggle Key UI", "RightControl", "ToggleUIKeybind", function()
+end)
+
+local function setElementVal(el, val)
+    if not el then return end
+    pcall(function()
+        if type(el.Set) == "function" then
+            el:Set(val)
+        elseif type(el.set) == "function" then
+            el:set(val)
+        end
+    end)
 end
 
 updateTogglesAndSettings = function()
     isSyncingUI = true
-    safeSetElement(walkSpeedSlider, cfg.WalkSpeed)
-    safeSetElement(jumpPowerSlider, cfg.JumpPower)
-    safeSetElement(catClickDelaySlider, cfg.CatClickDelay)
-    safeSetElement(rngDelaySlider, cfg.RNGDelay)
-    safeSetElement(renderToggle, cfg.Disable3DRender)
-    safeSetElement(catClickToggle, cfg.AutoCatClick)
-    safeSetElement(rngToggle, cfg.AutoRNG)
-    safeSetElement(goalToggle, cfg.AutoGoal)
-    safeSetElement(orbsToggle, cfg.AutoCollectOrbs)
-    safeSetElement(antiBanToggle, getgenv().AntiBanEnabled)
-    safeSetElement(autoClaimStandToggle, cfg.AutoClaimStand)
-    safeSetElement(avoidObstaclesToggle, cfg.AutoAvoidObstacles)
-    safeSetElement(begMultiChatToggle, cfg.AutoBegMultiChat)
-    safeSetElement(begSayToggle, autoBegSayEnabled)
-    safeSetElement(autoBegToggle, cfg.AutoBeg)
-    safeSetElement(autoChatSpamToggle, cfg.AutoChatSpam)
-    safeSetElement(timedHopSlider, cfg.TimedHopDelay)
-    safeSetElement(timedHopToggle, cfg.TimedServerHop)
+    setElementVal(walkSpeedSlider, cfg.WalkSpeed)
+    setElementVal(jumpPowerSlider, cfg.JumpPower)
+    setElementVal(catClickDelaySlider, cfg.CatClickDelay)
+    setElementVal(rngDelaySlider, cfg.RNGDelay)
+    setElementVal(renderToggle, cfg.Disable3DRender)
+    setElementVal(catClickToggle, cfg.AutoCatClick)
+    setElementVal(rngToggle, cfg.AutoRNG)
+    setElementVal(goalToggle, cfg.AutoGoal)
+    setElementVal(orbsToggle, cfg.AutoCollectOrbs)
+    setElementVal(antiBanToggle, getgenv().AntiBanEnabled)
+    setElementVal(autoClaimStandToggle, cfg.AutoClaimStand)
+    setElementVal(avoidObstaclesToggle, cfg.AutoAvoidObstacles)
+    setElementVal(begMultiChatToggle, cfg.AutoBegMultiChat)
+    setElementVal(begSayToggle, autoBegSayEnabled)
+    setElementVal(autoBegToggle, cfg.AutoBeg)
+    setElementVal(autoChatSpamToggle, cfg.AutoChatSpam)
+    setElementVal(timedHopSlider, cfg.TimedHopDelay)
+    setElementVal(timedHopToggle, cfg.TimedServerHop)
     isSyncingUI = false
 end
 
