@@ -27,24 +27,57 @@ return false, nil
 end
 return pcall(fn, ...)
 end
-​local Rayfield = loadstring(game:HttpGet("https://sirius.menu/gen2"))()
-​local window = Rayfield:CreateWindow({
+​local function loadRayfieldGen2()
+if type(loadstring) ~= "function" or type(game.HttpGet) ~= "function" then
+return nil
+end
+local httpOk, source = pcall(function()
+return game:HttpGet("https://sirius.menu/gen2")
+end)
+if not httpOk or type(source) ~= "string" or source == "" then
+return nil
+end
+local chunk, loadErr = loadstring(source)
+if type(chunk) ~= "function" then
+warn("[" .. SCRIPT_NAME .. "] Rayfield loadstring failed: " .. tostring(loadErr))
+return nil
+end
+local runOk, lib = pcall(chunk)
+if not runOk or type(lib) ~= "table" then
+warn("[" .. SCRIPT_NAME .. "] Rayfield execution failed: " .. tostring(lib))
+return nil
+end
+return lib
+end
+​local Rayfield = loadRayfieldGen2()
+local window = nil
+​if Rayfield and type(Rayfield.CreateWindow) == "function" then
+local winOk, winRes = pcall(function()
+return Rayfield:CreateWindow({
 name = SCRIPT_NAME,
 subtitle = CREATOR_TEXT,
 theme = "default",
 })
+end)
+if winOk and type(winRes) == "table" then
+window = winRes
+end
+end
 ​local function notify(title, content, duration)
 local text = tostring(content or title or "")
 local header = tostring(title or SCRIPT_NAME)
 local dur = tonumber(duration) or 2.5
-​local ok = safeCall(function()
+​if window and type(window.Notify) == "function" then
+local ok = safeCall(function()
 window:Notify({
 title = header,
 content = text,
 duration = dur,
 })
 end)
-if not ok then
+if ok then
+return
+end
 safeCall(function()
 window:Notify({
 Title = header,
@@ -52,7 +85,15 @@ Content = text,
 Duration = dur,
 })
 end)
+return
 end
+​safeCall(function()
+StarterGui:SetCore("SendNotification", {
+Title = header,
+Text = text,
+Duration = dur,
+})
+end)
 end
 ​local autoGetDroppedGun = false
 local gunDropTakeExp = false
@@ -1343,11 +1384,47 @@ task.wait(0.02)
 end
 end)
 ​-- Rayfield Gen2 Tabs & Controls
-local farmTab = window:CreateTab({ name = "Farm" })
-local combatTab = window:CreateTab({ name = "Combat" })
-local buttonsTab = window:CreateTab({ name = "Buttons" })
-local miscTab = window:CreateTab({ name = "Misc" })
-​farmTab:CreateToggle({
+local function makeTab(name)
+if window and type(window.CreateTab) == "function" then
+local ok, tab = pcall(function()
+return window:CreateTab({ name = name })
+end)
+if ok and type(tab) == "table" then
+return tab
+end
+end
+return {
+CreateToggle = function() end,
+CreateButton = function() end,
+CreateSlider = function() end,
+}
+end
+​local function addToggle(tab, opts)
+if tab and type(tab.CreateToggle) == "function" then
+pcall(function()
+tab:CreateToggle(opts)
+end)
+end
+end
+​local function addButton(tab, opts)
+if tab and type(tab.CreateButton) == "function" then
+pcall(function()
+tab:CreateButton(opts)
+end)
+end
+end
+​local function addSlider(tab, opts)
+if tab and type(tab.CreateSlider) == "function" then
+pcall(function()
+tab:CreateSlider(opts)
+end)
+end
+end
+​local farmTab = makeTab("Farm")
+local combatTab = makeTab("Combat")
+local buttonsTab = makeTab("Buttons")
+local miscTab = makeTab("Misc")
+​addToggle(farmTab, {
 name = "Auto Farm",
 value = tweenAutoFarm,
 callback = function(state)
@@ -1359,7 +1436,7 @@ applyFarmNoclip(true)
 end
 end,
 })
-​farmTab:CreateToggle({
+​addToggle(farmTab, {
 name = "XP Farm",
 value = xpFarmEnabled,
 callback = function(state)
@@ -1371,7 +1448,7 @@ applyFarmNoclip(true)
 end
 end,
 })
-​farmTab:CreateToggle({
+​addToggle(farmTab, {
 name = "Noclip Auto Farm",
 value = noclipDuringFarm,
 callback = function(state)
@@ -1383,21 +1460,21 @@ applyFarmNoclip(false)
 end
 end,
 })
-​farmTab:CreateToggle({
+​addToggle(farmTab, {
 name = "Anti Void",
 value = antiVoidEnabled,
 callback = function(state)
 antiVoidEnabled = state == true
 end,
 })
-​farmTab:CreateToggle({
+​addToggle(farmTab, {
 name = "Auto Dodge Murderer",
 value = autoDodgeMurderer,
 callback = function(state)
 autoDodgeMurderer = state == true
 end,
 })
-​farmTab:CreateSlider({
+​addSlider(farmTab, {
 name = "Tween Speed",
 min = 6,
 max = 20,
@@ -1410,7 +1487,7 @@ farmTweenSpeed = math.clamp(num, 6, 20)
 end
 end,
 })
-​combatTab:CreateToggle({
+​addToggle(combatTab, {
 name = "Role ESP",
 value = espEnabled,
 callback = function(state)
@@ -1422,47 +1499,47 @@ safeCall(updateRoleESP)
 end
 end,
 })
-​combatTab:CreateButton({
+​addButton(combatTab, {
 name = "TP to Dropped Gun",
 callback = function()
 collectDroppedGun(gunDropTakeExp)
 end,
 })
-​combatTab:CreateToggle({
+​addToggle(combatTab, {
 name = "Auto Grab Gun",
 value = autoGetDroppedGun,
 callback = function(state)
 autoGetDroppedGun = state == true
 end,
 })
-​combatTab:CreateToggle({
+​addToggle(combatTab, {
 name = "Exp Gun Grab",
 value = gunDropTakeExp,
 callback = function(state)
 gunDropTakeExp = state == true
 end,
 })
-​combatTab:CreateButton({
+​addButton(combatTab, {
 name = "Shoot Murderer",
 callback = function()
 shootAtMurderer(false, false)
 end,
 })
-​combatTab:CreateToggle({
+​addToggle(combatTab, {
 name = "Auto Shoot",
 value = autoShootMurderer,
 callback = function(state)
 autoShootMurderer = state == true
 end,
 })
-​combatTab:CreateToggle({
+​addToggle(combatTab, {
 name = "Wall Check",
 value = wallCheckEnabled,
 callback = function(state)
 wallCheckEnabled = state == true
 end,
 })
-​combatTab:CreateSlider({
+​addSlider(combatTab, {
 name = "Aim Offset",
 min = 0,
 max = 10,
@@ -1475,20 +1552,20 @@ shootOffset = num
 end
 end,
 })
-​combatTab:CreateButton({
+​addButton(combatTab, {
 name = "Kill Everyone",
 callback = function()
 killAllAsMurderer(false)
 end,
 })
-​combatTab:CreateToggle({
+​addToggle(combatTab, {
 name = "Auto Kill Everyone",
 value = autoKillEveryone,
 callback = function(state)
 autoKillEveryone = state == true
 end,
 })
-​buttonsTab:CreateToggle({
+​addToggle(buttonsTab, {
 name = "Shoot Murderer Button",
 value = false,
 callback = function(state)
@@ -1504,7 +1581,7 @@ end
 )
 end,
 })
-​buttonsTab:CreateToggle({
+​addToggle(buttonsTab, {
 name = "Kill All Button",
 value = false,
 callback = function(state)
@@ -1520,7 +1597,7 @@ end
 )
 end,
 })
-​buttonsTab:CreateToggle({
+​addToggle(buttonsTab, {
 name = "TP To Lobby",
 value = false,
 callback = function(state)
@@ -1536,7 +1613,7 @@ end
 )
 end,
 })
-​miscTab:CreateButton({
+​addButton(miscTab, {
 name = "Copy Discord Invite",
 callback = function()
 local copied = false
