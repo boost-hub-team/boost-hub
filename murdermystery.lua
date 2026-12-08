@@ -28,6 +28,10 @@ end
 return pcall(fn, ...)
 end
 ​local Rayfield = loadstring(game:HttpGet("https://sirius.menu/gen2"))()
+if not Rayfield then
+warn(SCRIPT_NAME .. ": Rayfield Gen2 failed to load.")
+return
+end
 ​local window = Rayfield:CreateWindow({
 name = SCRIPT_NAME,
 subtitle = CREATOR_TEXT,
@@ -37,12 +41,12 @@ theme = "default",
 local text = tostring(content or title or "")
 local header = tostring(title or SCRIPT_NAME)
 local dur = tonumber(duration) or 2.5
-​if Rayfield and type(Rayfield.Notify) == "function" then
+​if type(Rayfield.Notify) == "function" then
 pcall(function()
 Rayfield:Notify({
-Title = header,
-Content = text,
-Duration = dur,
+title = header,
+content = text,
+duration = dur,
 })
 end)
 return
@@ -1219,8 +1223,7 @@ dragHandle.TextColor3 = Color3.fromRGB(130, 142, 170)
 dragHandle.Font = Enum.Font.GothamBold
 dragHandle.TextSize = 12
 dragHandle.Parent = btn
-​-- Touch & Mouse dragging + tap detection
-local dragging = false
+​local dragging = false
 local dragInput = nil
 local dragStart = nil
 local startPos = nil
@@ -1311,7 +1314,6 @@ end)
 ​task.spawn(function()
 local noCoinWarned = false
 while true do
-local okLoop, errLoop = pcall(function()
 if isFarmActive() then
 local _, hrp, humanoid = getCharacterParts()
 if hrp and humanoid and type(humanoid.Health) == "number" and humanoid.Health > 0 then
@@ -1336,11 +1338,6 @@ else
 noCoinWarned = false
 cancelActiveTween()
 task.wait(0.2)
-end
-end)
-if not okLoop then
-warn(SCRIPT_NAME .. " farm loop error: " .. tostring(errLoop))
-task.wait(0.3)
 end
 task.wait(0.02)
 end
