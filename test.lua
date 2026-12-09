@@ -135,7 +135,7 @@ end
 return tab
 end
 ​local function addSection(tab, title)
-if not tab then
+if type(tab) ~= "table" then
 return
 end
 if type(tab.CreateSection) == "function" then
@@ -148,7 +148,7 @@ end
 end
 end
 ​local function addEl(tab, method, cfg)
-if not tab then
+if type(tab) ~= "table" then
 return nil
 end
 if type(tab[method]) ~= "function" then
@@ -566,10 +566,12 @@ end
 if dir.Magnitude > 1 then
 dir = dir.Unit
 end
+if flyVel and flyGyro then
 pcall(function()
 flyVel.Velocity = dir * flySpeedVal
 flyGyro.CFrame = c.CFrame
 end)
+end
 end)
 return true
 end
@@ -941,7 +943,9 @@ return nil
 end
 for _, plr in ipairs(Players:GetPlayers()) do
 if plr ~= LocalPlayer then
-if plr.Name:lower():sub(1, #q) == q or plr.DisplayName:lower():sub(1, #q) == q then
+local uName = tostring(plr.Name or ""):lower()
+local dName = tostring(plr.DisplayName or ""):lower()
+if uName:sub(1, #q) == q or dName:sub(1, #q) == q then
 return plr
 end
 end
@@ -1153,10 +1157,13 @@ local espFolder = Instance.new("Folder")
 espFolder.Name = "BoostHubESP"
 pcall(function()
 if type(gethui) == "function" then
-espFolder.Parent = gethui()
-else
-espFolder.Parent = game:GetService("CoreGui")
+local okH, hui = pcall(gethui)
+if okH and hui then
+espFolder.Parent = hui
+return
 end
+end
+espFolder.Parent = game:GetService("CoreGui")
 end)
 ​local showPlayerNames = false
 local showNPCNames = false
@@ -1183,6 +1190,9 @@ entries[model] = nil
 end
 end
 ​local function createEntry(model, labelText)
+if not model or not model.Parent then
+return
+end
 local anchor = model:FindFirstChild("Head") or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
 if not anchor or not anchor:IsA("BasePart") then
 return
@@ -1221,7 +1231,7 @@ end
 ​local function refreshNameVisibility()
 local show = namesGetter() and true or false
 for _, item in pairs(entries) do
-if item.billboard then
+if item and item.billboard then
 pcall(function()
 item.billboard.Enabled = show
 end)
@@ -1234,6 +1244,7 @@ return
 end
 currentColor = newColor
 for _, item in pairs(entries) do
+if item then
 pcall(function()
 if item.highlight then
 item.highlight.FillColor = currentColor
@@ -1244,13 +1255,14 @@ end
 end)
 end
 end
+end
 ​local function step(now)
 if not active then
 return
 end
 if now - lastScan >= scanInterval then
 lastScan = now
-local found = collector()
+local found = collector() or {}
 for model in pairs(entries) do
 if not found[model] or not model.Parent then
 destroyEntry(model)
@@ -1265,7 +1277,7 @@ end
 local root = getRoot()
 local show = namesGetter() and true or false
 for model, item in pairs(entries) do
-if not model.Parent or not item.anchor or not item.anchor.Parent then
+if not model or not model.Parent or not item or not item.anchor or not item.anchor.Parent then
 destroyEntry(model)
 else
 if item.billboard then
@@ -2152,15 +2164,15 @@ end)
 end
 else
 for obj, data in pairs(origParts) do
-if obj and obj.Parent then
+if obj and obj.Parent and type(data) == "table" then
 pcall(function()
 if obj:IsA("BasePart") then
-obj.Transparency = data[1]
-obj.CanCollide = data[2]
+obj.Transparency = data[1] or 0
+obj.CanCollide = data[2] and true or false
 elseif obj:IsA("Decal") or obj:IsA("Texture") then
-obj.Transparency = data[1]
+obj.Transparency = data[1] or 0
 elseif obj:IsA("BillboardGui") or obj:IsA("SurfaceGui") then
-obj.Enabled = data[1]
+obj.Enabled = data[1] and true or false
 end
 end)
 end
@@ -2250,12 +2262,16 @@ end
 return moveVec
 end
 ​local function updateDropdownSafe(dropdown, list, chosen)
-if type(dropdown) ~= "table" then
+if type(dropdown) ~= "table" and typeof(dropdown) ~= "Instance" then
 return
 end
 if type(dropdown.SetOptions) == "function" then
 pcall(function()
 dropdown:SetOptions(list)
+end)
+elseif type(dropdown.Refresh) == "function" then
+pcall(function()
+dropdown:Refresh(list, true)
 end)
 end
 if type(dropdown.Set) == "function" then
@@ -2404,7 +2420,7 @@ if not src then
 notify("Spawn As NPC", "Select a player or NPC first.", 3)
 return
 end
-local clone = cloneRig(src, src.Name .. "_Bot", false)
+local clone = cloneRig(src, tostring(src.Name or "Target") .. "_Bot", false)
 if not clone then
 notify("Spawn As NPC", "Failed to spawn bot.", 3)
 return
@@ -2436,7 +2452,7 @@ task = "Idle",
 angle = #bots + 1,
 dest = cf.Position + Vector3.new(math.random(-30, 30), 0, math.random(-30, 30)),
 })
-notify("Spawn As NPC", "Spawned " .. clone.Name, 3)
+notify("Spawn As NPC", "Spawned " .. tostring(clone.Name), 3)
 end,
 })
 ​addEl(BotsTab, "CreateDropdown", {
@@ -2456,7 +2472,7 @@ callback = function()
 local count = 0
 for i = #bots, 1, -1 do
 local b = bots[i]
-if b.model and b.model.Parent then
+if b and b.model and b.model.Parent then
 b.task = selectedBotTask
 if b.hum then
 pcall(function()
@@ -2525,7 +2541,7 @@ setSelfVisible(false)
 setupMorphAnimationMirror(src, clone)
 ​local function syncMorphTransform()
 local r = getRoot()
-if not r or not r.Parent or not clone.Parent then
+if not r or not r.Parent or not clone or not clone.Parent then
 unmorph()
 return
 end
@@ -2567,9 +2583,9 @@ notify("Copy Animations", "Select a player or NPC first.", 3)
 return
 end
 if copyAnimationsToCharacter(src) then
-notify("Copy Animations", "Copied animations from " .. src.Name .. "!", 3)
+notify("Copy Animations", "Copied animations from " .. tostring(src.Name) .. "!", 3)
 else
-notify("Copy Animations", "No custom animations found on " .. src.Name .. ".", 3)
+notify("Copy Animations", "No custom animations found on " .. tostring(src.Name) .. ".", 3)
 end
 end,
 })
@@ -2590,7 +2606,7 @@ end
 local myRoot = getRoot()
 for i = #bots, 1, -1 do
 local b = bots[i]
-if not b.model or not b.model.Parent or not b.hum or not b.root or not b.root:IsA("BasePart") or b.hum.Health <= 0 then
+if not b or not b.model or not b.model.Parent or not b.hum or not b.root or not b.root:IsA("BasePart") or b.hum.Health <= 0 then
 table.remove(bots, i)
 else
 local isBeingControlled = controllingNPC and npcMap[selectedNPC] == b.model
@@ -2914,7 +2930,7 @@ auraLight.Color = auraColorVal
 end)
 end
 for _, inst in ipairs(trailInstances) do
-if inst:IsA("Trail") then
+if inst and inst:IsA("Trail") then
 pcall(function()
 inst.Color = ColorSequence.new(auraColorVal)
 end)
