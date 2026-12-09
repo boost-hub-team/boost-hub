@@ -85,7 +85,8 @@ return pos
 end
 return nil
 end
-​local Window = Rayfield:CreateWindow({
+​local okWin, Window = pcall(function()
+return Rayfield:CreateWindow({
 name = "Boost Hub",
 subtitle = "Universal • xeavz",
 icon = 0,
@@ -96,7 +97,8 @@ autoLoad = true,
 fileName = "BoostHubGen2",
 },
 })
-​if not Window then
+end)
+​if not okWin or not Window then
 return
 end
 ​local function notify(title, content, duration)
@@ -107,14 +109,63 @@ title = tostring(title or "Boost Hub"),
 subtitle = tostring(content or ""),
 duration = tonumber(duration) or 4,
 })
+elseif Window and type(Window.Notify) == "function" then
+Window:Notify({
+title = tostring(title or "Boost Hub"),
+content = tostring(content or ""),
+duration = tonumber(duration) or 4,
+})
 elseif type(Rayfield.Toast) == "function" then
 Rayfield:Toast({
 title = tostring(title or "Boost Hub"),
 subtitle = tostring(content or ""),
 duration = tonumber(duration) or 4,
 })
+elseif type(Rayfield.Notify) == "function" then
+Rayfield:Notify({
+Title = tostring(title or "Boost Hub"),
+Content = tostring(content or ""),
+Duration = tonumber(duration) or 4,
+})
 end
 end)
+end
+​local function safeCreateTab(name)
+local ok, tab = pcall(function()
+return Window:CreateTab({ name = name, icon = 0 })
+end)
+if ok and tab then
+return tab
+end
+local okFallback, tabFallback = pcall(function()
+return Window:CreateTab(name, 0)
+end)
+return okFallback and tabFallback or nil
+end
+​local function safeAddElement(tab, methodName, props)
+if not tab then
+return nil
+end
+local fn = tab[methodName]
+if type(fn) ~= "function" then
+return nil
+end
+local ok, el = pcall(fn, tab, props)
+return ok and el or nil
+end
+​local function safeSection(tab, title)
+if not tab then
+return
+end
+if type(tab.CreateSection) == "function" then
+pcall(function()
+tab:CreateSection(title)
+end)
+elseif type(tab.Section) == "function" then
+pcall(function()
+tab:Section({ Title = title })
+end)
+end
 end
 ​local function httpGetSafe(url)
 local ok, body = pcall(function()
@@ -166,14 +217,14 @@ else
 notify("Clipboard", tostring(text or ""), 4)
 end
 end
-​local MainTab = Window:CreateTab({ name = "Main", icon = 0 })
-local PlayerTab = Window:CreateTab({ name = "Player", icon = 0 })
-local ESPTab = Window:CreateTab({ name = "ESP", icon = 0 })
-local VisualTab = Window:CreateTab({ name = "Visual", icon = 0 })
-local BotsTab = Window:CreateTab({ name = "Bots", icon = 0 })
-local FunTab = Window:CreateTab({ name = "Fun", icon = 0 })
-local AnimationTab = Window:CreateTab({ name = "Animation", icon = 0 })
-local SettingsTab = Window:CreateTab({ name = "Settings", icon = 0 })
+​local MainTab = safeCreateTab("Main")
+local PlayerTab = safeCreateTab("Player")
+local ESPTab = safeCreateTab("ESP")
+local VisualTab = safeCreateTab("Visual")
+local BotsTab = safeCreateTab("Bots")
+local FunTab = safeCreateTab("Fun")
+local AnimationTab = safeCreateTab("Animation")
+local SettingsTab = safeCreateTab("Settings")
 ​-- Shared state
 local defaultGravity = workspace.Gravity
 local walkSpeedVal = 16
@@ -199,51 +250,51 @@ local coordTextInput = ""
 local waypoints = {}
 local lastSafeCFrame = nil
 ​-- Main Tab
-MainTab:CreateSection("Scripts")
-​MainTab:CreateButton({
+safeSection(MainTab, "Scripts")
+​safeAddElement(MainTab, "CreateButton", {
 name = "Infinite Yield",
 description = "Fetches and executes Infinite Yield in a background thread.",
 callback = function()
 runExternalScript("Infinite Yield", "https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source")
 end,
 })
-​MainTab:CreateButton({
+​safeAddElement(MainTab, "CreateButton", {
 name = "Dex Explorer",
 description = "Downloads and launches Dex Explorer to inspect game hierarchy.",
 callback = function()
 runExternalScript("Dex Explorer", "https://raw.githubusercontent.com/infyiff/backup/main/dex.lua")
 end,
 })
-​MainTab:CreateButton({
+​safeAddElement(MainTab, "CreateButton", {
 name = "SimpleSpy",
 description = "Loads SimpleSpy to monitor RemoteEvent and RemoteFunction calls.",
 callback = function()
 runExternalScript("SimpleSpy", "https://raw.githubusercontent.com/exxtremestuffs/SimpleSpySource/master/SimpleSpy.lua")
 end,
 })
-​MainTab:CreateButton({
+​safeAddElement(MainTab, "CreateButton", {
 name = "CMD-X",
 description = "Fetches and runs the CMD-X admin command script asynchronously.",
 callback = function()
 runExternalScript("CMD-X", "https://raw.githubusercontent.com/CMD-X/CMD-X/master/Source")
 end,
 })
-​MainTab:CreateButton({
+​safeAddElement(MainTab, "CreateButton", {
 name = "Fates Admin",
 description = "Loads Fates Admin in a separate thread.",
 callback = function()
 runExternalScript("Fates Admin", "https://raw.githubusercontent.com/fatesc/fates-admin/main/main.lua")
 end,
 })
-​MainTab:CreateButton({
+​safeAddElement(MainTab, "CreateButton", {
 name = "Nameless Admin",
 description = "Fetches and executes Nameless Admin from its repository.",
 callback = function()
 runExternalScript("Nameless Admin", "https://raw.githubusercontent.com/FilteringEnabled/NamelessAdmin/main/Source")
 end,
 })
-​MainTab:CreateSection("Server")
-​MainTab:CreateButton({
+​safeSection(MainTab, "Server")
+​safeAddElement(MainTab, "CreateButton", {
 name = "Rejoin",
 description = "Reconnects back into the current server or rejoins the place if alone.",
 callback = function()
@@ -265,7 +316,7 @@ end)
 end
 end,
 })
-​MainTab:CreateButton({
+​safeAddElement(MainTab, "CreateButton", {
 name = "Small Server Hop",
 description = "Finds and joins the lowest-population open public server.",
 callback = function()
@@ -306,7 +357,7 @@ end
 end)
 end,
 })
-​MainTab:CreateButton({
+​safeAddElement(MainTab, "CreateButton", {
 name = "Server Info",
 description = "Shows current place name, PlaceId, PlaceVersion, and player count.",
 callback = function()
@@ -324,14 +375,14 @@ notify(
 )
 end,
 })
-​MainTab:CreateButton({
+​safeAddElement(MainTab, "CreateButton", {
 name = "Copy Place ID",
 description = "Copies the current PlaceId to your clipboard.",
 callback = function()
 copyText(game.PlaceId, "Place ID")
 end,
 })
-​MainTab:CreateButton({
+​safeAddElement(MainTab, "CreateButton", {
 name = "Copy Job ID",
 description = "Copies the current server JobId to your clipboard.",
 callback = function()
@@ -549,8 +600,8 @@ end
 applyRigStats()
 end)
 ​-- Player Tab
-PlayerTab:CreateSection("Movement")
-​PlayerTab:CreateSlider({
+safeSection(PlayerTab, "Movement")
+​safeAddElement(PlayerTab, "CreateSlider", {
 name = "WalkSpeed",
 description = "Sets target walking speed (16-300) for WalkSpeed and Sprint.",
 range = { 16, 300 },
@@ -569,7 +620,7 @@ end
 end
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Enable WalkSpeed",
 description = "Keeps chosen WalkSpeed active each Heartbeat; resets to 16 off.",
 default = false,
@@ -586,7 +637,7 @@ end
 end
 end,
 })
-​PlayerTab:CreateSlider({
+​safeAddElement(PlayerTab, "CreateSlider", {
 name = "JumpPower",
 description = "Sets target jump power (50-400) when Enable JumpPower is on.",
 range = { 50, 400 },
@@ -606,7 +657,7 @@ end
 end
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Enable JumpPower",
 description = "Applies JumpPower each Heartbeat; resets to 50 when toggled off.",
 default = false,
@@ -623,7 +674,7 @@ end
 end
 end,
 })
-​PlayerTab:CreateSlider({
+​safeAddElement(PlayerTab, "CreateSlider", {
 name = "Hip Height (R15)",
 description = "Adjusts your R15 character's HipHeight between 0 and 10.",
 range = { 0, 10 },
@@ -640,7 +691,7 @@ end)
 end
 end,
 })
-​PlayerTab:CreateSlider({
+​safeAddElement(PlayerTab, "CreateSlider", {
 name = "Sprint Speed",
 description = "Sets boosted walking speed (20-250) while Sprint is active and LeftShift is held.",
 range = { 20, 250 },
@@ -651,7 +702,7 @@ callback = function(v)
 sprintSpeedVal = tonumber(v) or sprintSpeedVal
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Sprint (Hold LeftShift)",
 description = "Raises walking speed to Sprint Speed while holding LeftShift.",
 default = false,
@@ -668,7 +719,7 @@ end
 end
 end,
 })
-​PlayerTab:CreateSlider({
+​safeAddElement(PlayerTab, "CreateSlider", {
 name = "Gravity",
 description = "Adjusts workspace gravity from 0 to 400.",
 range = { 0, 400 },
@@ -684,7 +735,7 @@ end)
 end
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Infinite Jump",
 description = "Forces your Humanoid into the Jumping state on jump requests.",
 default = false,
@@ -704,7 +755,7 @@ clearConnection("inf_jump")
 end
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Noclip",
 description = "Disables collisions on character BaseParts each Stepped frame.",
 default = false,
@@ -729,8 +780,8 @@ clearConnection("noclip_loop")
 end
 end,
 })
-​PlayerTab:CreateSection("Fly")
-​PlayerTab:CreateSlider({
+​safeSection(PlayerTab, "Fly")
+​safeAddElement(PlayerTab, "CreateSlider", {
 name = "Fly Speed",
 description = "Controls flight velocity (10-300 studs/sec) when Fly is enabled.",
 range = { 10, 300 },
@@ -741,7 +792,7 @@ callback = function(v)
 flySpeedVal = tonumber(v) or flySpeedVal
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Fly",
 description = "Directional flight using movement keys, Space, and LeftControl.",
 default = false,
@@ -756,8 +807,8 @@ stopFly()
 end
 end,
 })
-​PlayerTab:CreateSection("Protection")
-​PlayerTab:CreateToggle({
+​safeSection(PlayerTab, "Protection")
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Anti AFK",
 description = "Simulates input on LocalPlayer.Idled to prevent idle kicks.",
 default = false,
@@ -775,7 +826,7 @@ clearConnection("anti_afk_loop")
 end
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Anti Fling",
 description = "Disables collisions on other players and zeroes extreme root velocity spikes.",
 default = false,
@@ -809,7 +860,7 @@ clearConnection("anti_fling_loop")
 end
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Anti Void",
 description = "Returns you to your last safe position when falling near or below void bounds.",
 default = false,
@@ -841,8 +892,8 @@ clearConnection("anti_void_loop")
 end
 end,
 })
-​PlayerTab:CreateSection("Character")
-​PlayerTab:CreateToggle({
+​safeSection(PlayerTab, "Character")
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "God Mode",
 description = "Keeps your Humanoid Health topped up to MaxHealth each Heartbeat.",
 default = false,
@@ -851,7 +902,7 @@ callback = function(v)
 godModeOn = v and true or false
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Ghost",
 description = "Makes your character semi-transparent locally.",
 default = false,
@@ -861,7 +912,7 @@ ghostOn = v and true or false
 applyGhostState(ghostOn)
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Anchor Character",
 description = "Anchors or unanchors your character's root part.",
 default = false,
@@ -871,7 +922,7 @@ anchorOn = v and true or false
 applyAnchorState(anchorOn)
 end,
 })
-​PlayerTab:CreateSlider({
+​safeAddElement(PlayerTab, "CreateSlider", {
 name = "Spin Speed",
 description = "Rotation angle step in degrees (1-100) per Heartbeat when Spin is active.",
 range = { 1, 100 },
@@ -882,7 +933,7 @@ callback = function(v)
 spinSpeedVal = tonumber(v) or spinSpeedVal
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Spin",
 description = "Continuously rotates your character around the vertical axis.",
 default = false,
@@ -903,7 +954,7 @@ clearConnection("spin_loop")
 end
 end,
 })
-​PlayerTab:CreateButton({
+​safeAddElement(PlayerTab, "CreateButton", {
 name = "Sit",
 description = "Sets Humanoid.Sit to true on your current character.",
 callback = function()
@@ -915,7 +966,7 @@ end)
 end
 end,
 })
-​PlayerTab:CreateSection("Target & Teleport")
+​safeSection(PlayerTab, "Target & Teleport")
 ​local function findMatchingPlayer(queryText)
 local q = tostring(queryText or ""):lower()
 if q == "" then
@@ -930,7 +981,7 @@ end
 end
 return nil
 end
-​PlayerTab:CreateInput({
+​safeAddElement(PlayerTab, "CreateInput", {
 name = "Player Name",
 description = "Start of a player's username or display name for teleporting or spectating.",
 placeholder = "Username",
@@ -940,7 +991,7 @@ callback = function(v)
 targetNameInput = tostring(v or "")
 end,
 })
-​PlayerTab:CreateButton({
+​safeAddElement(PlayerTab, "CreateButton", {
 name = "Teleport to Player",
 description = "Places your character slightly behind the matched player.",
 callback = function()
@@ -957,7 +1008,7 @@ notify("Teleport", "Player not found.", 3)
 end
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Spectate Player",
 description = "Switches camera subject to the matched player while enabled.",
 default = false,
@@ -987,7 +1038,7 @@ end
 end
 end,
 })
-​PlayerTab:CreateSlider({
+​safeAddElement(PlayerTab, "CreateSlider", {
 name = "Tween Speed",
 description = "Movement speed (20-500 studs/sec) used by Click Teleport, Waypoints, and teleports.",
 range = { 20, 500 },
@@ -998,7 +1049,7 @@ callback = function(v)
 tweenSpeedVal = tonumber(v) or tweenSpeedVal
 end,
 })
-​PlayerTab:CreateToggle({
+​safeAddElement(PlayerTab, "CreateToggle", {
 name = "Click Teleport",
 description = "Smoothly tweens your character toward where you click in the world.",
 default = false,
@@ -1022,7 +1073,7 @@ clearConnection("click_tp_input")
 end
 end,
 })
-​PlayerTab:CreateInput({
+​safeAddElement(PlayerTab, "CreateInput", {
 name = "Coordinates (X, Y, Z)",
 description = "Enter X, Y, Z separated by commas (for example: 0, 25, 0).",
 placeholder = "0, 25, 0",
@@ -1032,7 +1083,7 @@ callback = function(v)
 coordTextInput = tostring(v or "")
 end,
 })
-​PlayerTab:CreateButton({
+​safeAddElement(PlayerTab, "CreateButton", {
 name = "Teleport to Coordinates",
 description = "Smoothly moves your character to the entered X, Y, Z coordinates.",
 callback = function()
@@ -1045,7 +1096,7 @@ notify("Teleport", "Use format: X, Y, Z", 3)
 end
 end,
 })
-​PlayerTab:CreateInput({
+​safeAddElement(PlayerTab, "CreateInput", {
 name = "Waypoint Name",
 description = "Label for saving or teleporting to a waypoint.",
 placeholder = "base",
@@ -1055,7 +1106,7 @@ callback = function(v)
 waypointNameInput = tostring(v or "")
 end,
 })
-​PlayerTab:CreateButton({
+​safeAddElement(PlayerTab, "CreateButton", {
 name = "Save Waypoint",
 description = "Saves your current position under the entered Waypoint Name.",
 callback = function()
@@ -1068,7 +1119,7 @@ waypoints[label] = root.Position
 notify("Waypoints", "Saved " .. label, 3)
 end,
 })
-​PlayerTab:CreateButton({
+​safeAddElement(PlayerTab, "CreateButton", {
 name = "Teleport to Waypoint",
 description = "Smoothly moves to the saved waypoint matching Waypoint Name.",
 callback = function()
@@ -1080,14 +1131,14 @@ notify("Waypoints", "No saved waypoint with that name.", 3)
 end
 end,
 })
-​PlayerTab:CreateButton({
+​safeAddElement(PlayerTab, "CreateButton", {
 name = "Go to Spawn",
 description = "Smoothly moves toward a SpawnLocation or world origin.",
 callback = function()
 tweenToPosition(getSpawnPosition())
 end,
 })
-​PlayerTab:CreateButton({
+​safeAddElement(PlayerTab, "CreateButton", {
 name = "Teleport Up 50 Studs",
 description = "Smoothly moves your character 50 studs upward.",
 callback = function()
@@ -1097,8 +1148,8 @@ tweenToPosition(root.Position + Vector3.new(0, 50, 0))
 end
 end,
 })
-​PlayerTab:CreateSection("Misc")
-​PlayerTab:CreateButton({
+​safeSection(PlayerTab, "Misc")
+​safeAddElement(PlayerTab, "CreateButton", {
 name = "Reset Character",
 description = "Sets Humanoid Health to 0 so your character respawns.",
 callback = function()
@@ -1110,7 +1161,7 @@ end)
 end
 end,
 })
-​PlayerTab:CreateButton({
+​safeAddElement(PlayerTab, "CreateButton", {
 name = "Reset Movement",
 description = "Resets WalkSpeed, JumpPower, HipHeight, and Gravity to defaults.",
 callback = function()
@@ -1322,8 +1373,8 @@ local now = os.clock()
 playerESP.step(now)
 npcESP.step(now)
 end)
-​ESPTab:CreateSection("Players")
-​ESPTab:CreateToggle({
+​safeSection(ESPTab, "Players")
+​safeAddElement(ESPTab, "CreateToggle", {
 name = "Player ESP",
 description = "Highlights other players through walls and tracks joins or respawns.",
 default = false,
@@ -1332,7 +1383,7 @@ callback = function(v)
 playerESP.setEnabled(v)
 end,
 })
-​ESPTab:CreateToggle({
+​safeAddElement(ESPTab, "CreateToggle", {
 name = "ESP Players Name",
 description = "Shows floating name, distance, and health tags above highlighted players.",
 default = false,
@@ -1342,7 +1393,7 @@ showPlayerNames = v and true or false
 playerESP.refreshNameVisibility()
 end,
 })
-​ESPTab:CreateColorPicker({
+​safeAddElement(ESPTab, "CreateColorPicker", {
 name = "ESP Color",
 description = "Changes the highlight and label color for Player ESP.",
 default = Color3.fromRGB(255, 70, 70),
@@ -1351,7 +1402,7 @@ callback = function(color)
 playerESP.setColor(color)
 end,
 })
-​ESPTab:CreateToggle({
+​safeAddElement(ESPTab, "CreateToggle", {
 name = "Hide Other Players",
 description = "Hides other players' character parts locally while enabled.",
 default = false,
@@ -1388,8 +1439,8 @@ end
 end
 end,
 })
-​ESPTab:CreateSection("NPCs")
-​ESPTab:CreateToggle({
+​safeSection(ESPTab, "NPCs")
+​safeAddElement(ESPTab, "CreateToggle", {
 name = "NPC ESP",
 description = "Highlights living non-player Humanoid models in the workspace.",
 default = false,
@@ -1398,7 +1449,7 @@ callback = function(v)
 npcESP.setEnabled(v)
 end,
 })
-​ESPTab:CreateToggle({
+​safeAddElement(ESPTab, "CreateToggle", {
 name = "ESP NPC Names",
 description = "Shows floating name, distance, and health tags above detected NPCs.",
 default = false,
@@ -1590,8 +1641,8 @@ c.CFrame = freecamCF
 end)
 end)
 end
-​VisualTab:CreateSection("Graphics")
-​VisualTab:CreateToggle({
+​safeSection(VisualTab, "Graphics")
+​safeAddElement(VisualTab, "CreateToggle", {
 name = "Anti Lag",
 description = "Lowers graphics quality, disables shadows, simplifies parts, and hides effects/decals.",
 default = false,
@@ -1632,7 +1683,7 @@ notify("Visual", "Anti Lag disabled.", 3)
 end
 end,
 })
-​VisualTab:CreateToggle({
+​safeAddElement(VisualTab, "CreateToggle", {
 name = "No Fog",
 description = "Pushes fog out and sets Atmosphere density to 0 each RenderStepped frame.",
 default = false,
@@ -1642,7 +1693,7 @@ noFogOn = v and true or false
 syncLightingLoop()
 end,
 })
-​VisualTab:CreateToggle({
+​safeAddElement(VisualTab, "CreateToggle", {
 name = "Fullbright",
 description = "Keeps lighting bright with shadows disabled while active.",
 default = false,
@@ -1652,7 +1703,7 @@ fullbrightOn = v and true or false
 syncLightingLoop()
 end,
 })
-​VisualTab:CreateToggle({
+​safeAddElement(VisualTab, "CreateToggle", {
 name = "Shaders",
 description = "Adds ColorCorrection, Bloom, and SunRays effects to Lighting.",
 default = false,
@@ -1691,7 +1742,7 @@ notify("Visual", "Shaders disabled.", 3)
 end
 end,
 })
-​VisualTab:CreateToggle({
+​safeAddElement(VisualTab, "CreateToggle", {
 name = "X-Ray World",
 description = "Makes map BaseParts semi-transparent locally.",
 default = false,
@@ -1700,7 +1751,7 @@ callback = function(v)
 setXRay(v)
 end,
 })
-​VisualTab:CreateToggle({
+​safeAddElement(VisualTab, "CreateToggle", {
 name = "Remove Skybox",
 description = "Temporarily detaches the active Sky object from Lighting.",
 default = false,
@@ -1709,7 +1760,7 @@ callback = function(v)
 setSkyHidden(v)
 end,
 })
-​VisualTab:CreateSlider({
+​safeAddElement(VisualTab, "CreateSlider", {
 name = "Time of Day",
 description = "Adjusts Lighting.ClockTime from 0 to 24 hours.",
 range = { 0, 24 },
@@ -1725,8 +1776,8 @@ end)
 end
 end,
 })
-​VisualTab:CreateSection("Camera")
-​VisualTab:CreateSlider({
+​safeSection(VisualTab, "Camera")
+​safeAddElement(VisualTab, "CreateSlider", {
 name = "Field of View",
 description = "Adjusts camera FieldOfView between 30 and 120.",
 range = { 30, 120 },
@@ -1743,7 +1794,7 @@ end)
 end
 end,
 })
-​VisualTab:CreateSlider({
+​safeAddElement(VisualTab, "CreateSlider", {
 name = "Max Zoom Distance",
 description = "Adjusts CameraMaxZoomDistance between 10 and 500.",
 range = { 10, 500 },
@@ -1759,7 +1810,7 @@ end)
 end
 end,
 })
-​VisualTab:CreateSlider({
+​safeAddElement(VisualTab, "CreateSlider", {
 name = "Freecam Speed",
 description = "Movement speed (10-300 studs/sec) for Freecam (LeftShift boosts 2.5x).",
 range = { 10, 300 },
@@ -1770,7 +1821,7 @@ callback = function(v)
 freecamSpeedVal = tonumber(v) or freecamSpeedVal
 end,
 })
-​VisualTab:CreateToggle({
+​safeAddElement(VisualTab, "CreateToggle", {
 name = "Freecam",
 description = "Free-roaming camera steered with WASD, Space, LeftControl, and LeftShift.",
 default = false,
@@ -2254,8 +2305,27 @@ moveVec = moveVec.Unit
 end
 return moveVec
 end
-​BotsTab:CreateSection("Control & View")
-​local npcDropdown = BotsTab:CreateDropdown({
+​local function updateDropdownSafe(dropdown, list, chosen)
+if not dropdown or type(dropdown) ~= "table" then
+return
+end
+pcall(function()
+if type(dropdown.SetOptions) == "function" then
+dropdown:SetOptions(list)
+elseif type(dropdown.Refresh) == "function" then
+dropdown:Refresh(list)
+end
+end)
+pcall(function()
+if type(dropdown.Set) == "function" then
+dropdown:Set(chosen)
+elseif type(dropdown.Select) == "function" then
+dropdown:Select(chosen)
+end
+end)
+end
+​safeSection(BotsTab, "Control & View")
+​local npcDropdown = safeAddElement(BotsTab, "CreateDropdown", {
 name = "Select NPC",
 description = "Selects an NPC or spawned bot (auto-refreshed every 10 seconds).",
 options = { "None" },
@@ -2266,7 +2336,7 @@ callback = function(v)
 selectedNPC = type(v) == "table" and tostring(v[1] or "") or tostring(v or "")
 end,
 })
-​BotsTab:CreateToggle({
+​safeAddElement(BotsTab, "CreateToggle", {
 name = "Control NPC",
 description = "Steers the selected NPC or bot with WASD/thumbstick and Space to jump.",
 default = false,
@@ -2345,7 +2415,7 @@ end
 end)
 end,
 })
-​BotsTab:CreateToggle({
+​safeAddElement(BotsTab, "CreateToggle", {
 name = "View NPC",
 description = "Switches your camera subject to the selected NPC's Humanoid.",
 default = false,
@@ -2377,8 +2447,8 @@ end
 end
 end,
 })
-​BotsTab:CreateSection("Spawn & Become")
-​local targetDropdown = BotsTab:CreateDropdown({
+​safeSection(BotsTab, "Spawn & Become")
+​local targetDropdown = safeAddElement(BotsTab, "CreateDropdown", {
 name = "Select Player or NPC",
 description = "Selects a source rig for Spawn As NPC or Become NPC.",
 options = { "None" },
@@ -2389,7 +2459,7 @@ callback = function(v)
 selectedTarget = type(v) == "table" and tostring(v[1] or "") or tostring(v or "")
 end,
 })
-​BotsTab:CreateButton({
+​safeAddElement(BotsTab, "CreateButton", {
 name = "Spawn As NPC",
 description = "Clones the selected player or NPC into BoostHubBots near you.",
 callback = function()
@@ -2433,7 +2503,7 @@ dest = cf.Position + Vector3.new(math.random(-30, 30), 0, math.random(-30, 30)),
 notify("Spawn As NPC", "Spawned " .. clone.Name, 3)
 end,
 })
-​BotsTab:CreateDropdown({
+​safeAddElement(BotsTab, "CreateDropdown", {
 name = "Bot Tasks",
 description = "Chooses Follow Me, Orbit Others, or Just Travel for spawned bots.",
 options = { "Follow Me", "Orbit Others", "Just Travel" },
@@ -2444,7 +2514,7 @@ callback = function(v)
 selectedBotTask = type(v) == "table" and tostring(v[1] or "Follow Me") or tostring(v or "Follow Me")
 end,
 })
-​BotsTab:CreateButton({
+​safeAddElement(BotsTab, "CreateButton", {
 name = "Run Bot Task",
 description = "Applies the chosen task and Bot Speed to active spawned bots.",
 callback = function()
@@ -2469,7 +2539,7 @@ end
 notify("Bot Tasks", ("Updated %d bot(s) to %s."):format(count, selectedBotTask), 3)
 end,
 })
-​BotsTab:CreateToggle({
+​safeAddElement(BotsTab, "CreateToggle", {
 name = "Become NPC",
 description = "Morphs into a mirrored clone of the selected player or NPC.",
 default = false,
@@ -2553,7 +2623,7 @@ end
 end)
 end,
 })
-​BotsTab:CreateButton({
+​safeAddElement(BotsTab, "CreateButton", {
 name = "Copy Target Animations Only",
 description = "Copies movement animations from the selected player or NPC onto your character.",
 callback = function()
@@ -2569,7 +2639,7 @@ notify("Copy Animations", "No custom animations found on " .. src.Name .. ".", 3
 end
 end,
 })
-​BotsTab:CreateSlider({
+​safeAddElement(BotsTab, "CreateSlider", {
 name = "Bot Speed",
 description = "Movement speed (8-200) for spawned bots and NPC control.",
 range = { 8, 200 },
@@ -2642,18 +2712,7 @@ end
 if not table.find(npcs, selectedNPC) then
 selectedNPC = npcs[1]
 end
-pcall(function()
-if npcDropdown then
-if type(npcDropdown.SetOptions) == "function" then
-npcDropdown:SetOptions(npcs)
-elseif type(npcDropdown.Refresh) == "function" then
-npcDropdown:Refresh(npcs)
-end
-if type(npcDropdown.Set) == "function" then
-npcDropdown:Set(selectedNPC)
-end
-end
-end)
+updateDropdownSafe(npcDropdown, npcs, selectedNPC)
 ​local targets = refreshTargetList()
 if #targets == 0 then
 targets = { "None" }
@@ -2661,18 +2720,7 @@ end
 if not table.find(targets, selectedTarget) then
 selectedTarget = targets[1]
 end
-pcall(function()
-if targetDropdown then
-if type(targetDropdown.SetOptions) == "function" then
-targetDropdown:SetOptions(targets)
-elseif type(targetDropdown.Refresh) == "function" then
-targetDropdown:Refresh(targets)
-end
-if type(targetDropdown.Set) == "function" then
-targetDropdown:Set(selectedTarget)
-end
-end
-end)
+updateDropdownSafe(targetDropdown, targets, selectedTarget)
 ​task.wait(10)
 end
 end)
@@ -2859,8 +2907,8 @@ end
 end
 notify("Emotes", "Emote trigger unavailable on this rig.", 3)
 end
-​FunTab:CreateSection("Cosmetics")
-​FunTab:CreateToggle({
+​safeSection(FunTab, "Cosmetics")
+​safeAddElement(FunTab, "CreateToggle", {
 name = "Rainbow Character",
 description = "Cycles your character's BodyColors through rainbow hues.",
 default = false,
@@ -2896,7 +2944,7 @@ clearConnection("rainbow_char_loop")
 end
 end,
 })
-​FunTab:CreateDropdown({
+​safeAddElement(FunTab, "CreateDropdown", {
 name = "Foot Particles",
 description = "Attaches particle emitters to your feet and re-applies on respawn.",
 options = { "None", "Fire", "Sparkles", "Smoke", "Hearts" },
@@ -2909,7 +2957,7 @@ selectedParticlePreset = choice
 applyFootParticles(choice)
 end,
 })
-​FunTab:CreateToggle({
+​safeAddElement(FunTab, "CreateToggle", {
 name = "Motion Trail",
 description = "Attaches a ribbon Trail behind your character.",
 default = false,
@@ -2918,7 +2966,7 @@ callback = function(v)
 setMotionTrail(v)
 end,
 })
-​FunTab:CreateToggle({
+​safeAddElement(FunTab, "CreateToggle", {
 name = "Neon Aura",
 description = "Adds a colored PointLight aura around your character.",
 default = false,
@@ -2927,7 +2975,7 @@ callback = function(v)
 setNeonAura(v)
 end,
 })
-​FunTab:CreateColorPicker({
+​safeAddElement(FunTab, "CreateColorPicker", {
 name = "Aura Color",
 description = "Sets color for Neon Aura and Motion Trail.",
 default = Color3.fromHex("#FACC15"),
@@ -2950,7 +2998,7 @@ end
 end
 end,
 })
-​FunTab:CreateButton({
+​safeAddElement(FunTab, "CreateButton", {
 name = "Explosion Effect",
 description = "Spawns a non-destructive visual Explosion at your position.",
 callback = function()
@@ -2969,10 +3017,10 @@ exp.Parent = workspace
 end)
 end,
 })
-​FunTab:CreateSection("Emotes")
+​safeSection(FunTab, "Emotes")
 ​for _, emName in ipairs({ "dance", "wave", "point", "laugh" }) do
 local displayTitle = emName:sub(1, 1):upper() .. emName:sub(2)
-FunTab:CreateButton({
+safeAddElement(FunTab, "CreateButton", {
 name = displayTitle,
 description = "Triggers the " .. displayTitle .. " emote if supported by your rig.",
 callback = function()
@@ -2980,8 +3028,8 @@ triggerEmote(emName)
 end,
 })
 end
-​FunTab:CreateSection("Music")
-​FunTab:CreateInput({
+​safeSection(FunTab, "Music")
+​safeAddElement(FunTab, "CreateInput", {
 name = "Sound ID",
 description = "Enter a numeric Roblox audio ID (for example: 1837879082).",
 placeholder = "1837879082",
@@ -2991,14 +3039,14 @@ callback = function(v)
 soundIdInput = tostring(v or "")
 end,
 })
-​FunTab:CreateButton({
+​safeAddElement(FunTab, "CreateButton", {
 name = "Play Audio",
 description = "Plays the entered Sound ID in a loop at Music Volume.",
 callback = function()
 playAudioId(soundIdInput)
 end,
 })
-​FunTab:CreateButton({
+​safeAddElement(FunTab, "CreateButton", {
 name = "Stop Audio",
 description = "Stops and removes the active audio track.",
 callback = function()
@@ -3006,7 +3054,7 @@ stopAudio()
 notify("Music", "Stopped audio.", 3)
 end,
 })
-​FunTab:CreateSlider({
+​safeAddElement(FunTab, "CreateSlider", {
 name = "Music Volume",
 description = "Adjusts audio volume from 0 to 1.",
 range = { 0, 1 },
@@ -3145,15 +3193,15 @@ if activePack then
 applyPackToCharacter(activePack)
 end
 end)
-​AnimationTab:CreateSection("Controls")
-​AnimationTab:CreateButton({
+​safeSection(AnimationTab, "Controls")
+​safeAddElement(AnimationTab, "CreateButton", {
 name = "Reset to Original Animation",
 description = "Restores original animation IDs and restarts Animate.",
 callback = function()
 restoreOriginalAnimations(false)
 end,
 })
-​AnimationTab:CreateSlider({
+​safeAddElement(AnimationTab, "CreateSlider", {
 name = "Animation Speed",
 description = "Adjusts speed (0.25-3) on currently playing animation tracks.",
 range = { 0.25, 3 },
@@ -3182,9 +3230,9 @@ end
 end
 end,
 })
-​AnimationTab:CreateSection("Animation Packs")
+​safeSection(AnimationTab, "Animation Packs")
 ​for _, pack in ipairs(animationPacks) do
-AnimationTab:CreateButton({
+safeAddElement(AnimationTab, "CreateButton", {
 name = pack.Name,
 description = "Swaps movement animations to the " .. pack.Name .. " pack.",
 callback = function()
@@ -3198,8 +3246,8 @@ end,
 })
 end
 ​-- Settings Tab
-SettingsTab:CreateSection("Discord")
-​SettingsTab:CreateButton({
+safeSection(SettingsTab, "Discord")
+​safeAddElement(SettingsTab, "CreateButton", {
 name = "Join Discord Server",
 description = "Sends a Discord RPC invite request if supported and copies the invite link.",
 callback = function()
@@ -3230,11 +3278,11 @@ end
 notify("Discord", "Invite sent & copied: " .. inviteLink, 4)
 end,
 })
-​SettingsTab:CreateSection("Interface")
-​SettingsTab:CreateKeybind({
+​safeSection(SettingsTab, "Interface")
+​safeAddElement(SettingsTab, "CreateKeybind", {
 name = "Toggle Key",
 description = "Sets the keybind used to toggle the Boost Hub window.",
-default = Enum.KeyCode.RightShift,
+value = Enum.KeyCode.RightShift,
 flag = "BoostHub_ToggleKey",
 callback = function(keyVal)
 local enumKey = typeof(keyVal) == "EnumItem" and keyVal or Enum.KeyCode[tostring(keyVal or "")]
@@ -3249,15 +3297,15 @@ end)
 end
 end,
 })
-​SettingsTab:CreateButton({
+​safeAddElement(SettingsTab, "CreateButton", {
 name = "Test Notification",
 description = "Sends a test toast notification.",
 callback = function()
 notify("Universal Boost Hub", "Notifications are working properly.", 4)
 end,
 })
-​SettingsTab:CreateSection("Reset & Unload")
-​SettingsTab:CreateButton({
+​safeSection(SettingsTab, "Reset & Unload")
+​safeAddElement(SettingsTab, "CreateButton", {
 name = "Restore Defaults",
 description = "Resets movement stats, lighting overrides, animations, and gravity.",
 callback = function()
@@ -3292,7 +3340,7 @@ restoreOriginalAnimations(true)
 notify("Settings", "Restored default settings.", 4)
 end,
 })
-​SettingsTab:CreateButton({
+​safeAddElement(SettingsTab, "CreateButton", {
 name = "Unload Hub",
 description = "Stops loops and connections, cleans up effects, and destroys the UI.",
 callback = function()
