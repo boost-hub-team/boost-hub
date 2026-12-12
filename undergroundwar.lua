@@ -1,11 +1,11 @@
--- Zirty Hub | Auto Farm
+-- Boost Hub | Auto Farm
 local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
 
 local Window = WindUI:CreateWindow({
     Title = "Boost Hub",
     Icon = "shovel",
-    Author = "xeavz",
-    Folder = "boostihub",
+    Author = "underground war 2.0",
+    Folder = "DeadHub",
     Size = UDim2.fromOffset(580, 460),
     Theme = "Dark",
 })
@@ -103,25 +103,12 @@ local function tweenToSpeed(pos, speed)
     tween.Completed:Wait()
 end
 
-local function undergroundTweenTo(pos, speed)
-    speed = speed or 16
-    local hrp = getHRP()
-    local underCurrent = hrp.Position + Vector3.new(0, -10, 0)
-    local underTarget = pos + Vector3.new(0, -10, 0)
-    tweenToSpeed(underCurrent, speed)
-    tweenToSpeed(underTarget, speed)
-    tweenToSpeed(pos, speed)
-end
-
--- Spin in place for X seconds, slow, no flying
--- Keeps exact position, only rotates Y. No Y movement = no flying / no fling
+-- Spin in place, slow, no flying
 local function spinInPlace(seconds, pos)
     local startTime = tick()
-    local spinSpeed = 1.2 -- radians per second, ~68 deg/sec, slow spin
+    local spinSpeed = 1.2 -- ~68 deg/sec, slow
     local angle = 0
     local lastTick = tick()
-
-    -- Lock position: keep HRP at pos while spinning
     local conn
     conn = RunService.Heartbeat:Connect(function()
         if not flagFarming then
@@ -134,18 +121,14 @@ local function spinInPlace(seconds, pos)
         local dt = now - lastTick
         lastTick = now
         angle = angle + spinSpeed * dt
-        -- CFrame.new(pos) keeps you grounded, Angles only rotates
         hrp.CFrame = CFrame.new(pos) * CFrame.Angles(0, angle, 0)
-        -- Kill any velocity so you don't fly / get flung
         hrp.AssemblyLinearVelocity = Vector3.zero
         hrp.AssemblyAngularVelocity = Vector3.zero
     end)
-
     while tick() - startTime < seconds do
         if not flagFarming then break end
         task.wait(0.05)
     end
-
     if conn then conn:Disconnect() end
 end
 
@@ -232,44 +215,47 @@ local function flagLoop()
         if not flagFarming then break end
         if not waitCancellable(20, function() return flagFarming end) then break end
 
-        -- 2. Underground tween to B, wait 25 sec
-        undergroundTweenTo(POS_B, 16)
+        -- 2. Normal tween to B (NO underground anymore), wait 25 sec
+        tweenToSpeed(POS_B, 16)
         if not flagFarming then break end
         if not waitCancellable(25, function() return flagFarming end) then break end
 
-        -- 3. Tween to C, immediately UNDERGROUND tween back to B, wait 45s
+        -- 3. Tween to C, immediately NORMAL tween back to B, wait 45s
         tweenToSpeed(POS_C, 16)
         if not flagFarming then break end
-        undergroundTweenTo(POS_B, 16)
+        tweenToSpeed(POS_B, 16)
         if not flagFarming then break end
         if not waitCancellable(45, function() return flagFarming end) then break end
 
-        -- 4. Underground tween back to A, tween 13 studs UP, then tween to D
-        undergroundTweenTo(POS_A, 16)
+        -- 4. Tween back to A (normal tween, NO underground)
+        tweenToSpeed(POS_A, 16)
         if not flagFarming then break end
+
+        -- NEW: When reached A, wait 15 sec FIRST, only then tween up 13 studs
+        if not waitCancellable(15, function() return flagFarming end) then break end
+
         local upPos = POS_A + Vector3.new(0, 13, 0) -- 25.5, 16.4, -176.2
         tweenToSpeed(upPos, 16)
         if not flagFarming then break end
         tweenToSpeed(POS_D, 16)
         if not flagFarming then break end
 
-        -- NEW: At D, wait 10 seconds and SPIN (slow, no flying)
+        -- At D, wait 10 sec and spin slow, no flying
         spinInPlace(10, POS_D)
         if not flagFarming then break end
 
-        -- 5. Immediately UNDERGROUND tween back to A, wait 45s, then REPEAT whole loop
-        undergroundTweenTo(POS_A, 16)
+        -- 5. Immediately NORMAL tween back to A, wait 45s, then REPEAT
+        tweenToSpeed(POS_A, 16)
         if not flagFarming then break end
         if not waitCancellable(45, function() return flagFarming end) then break end
 
         task.wait(0.5)
-        -- loop repeats automatically
     end
 end
 
 Tab:Button({
     Title = "Delete AntiCheat",
-    Desc = "Deletes AntiCheat",
+    Desc = "Deletes AntiCheat folder with all parts inside",
     Callback = function()
         local anti = workspace:FindFirstChild("AntiCheat")
         if anti then
@@ -282,7 +268,7 @@ Tab:Button({
             end
             WindUI:Notify({
                 Title = found and "Deleted" or "Not Found",
-                Content = found and "AntiCheat deleted" or "No AntiCheat found",
+                Content = found and "AntiCheat deleted" or "No AntiCheat folder found",
                 Duration = 3,
             })
         end
@@ -308,7 +294,7 @@ Tab:Toggle({
 
 Tab:Toggle({
     Title = "Auto Flag Farm",
-    Desc = "Noclip + Speed 16 | Blue only | D: spin 10s then repeat",
+    Desc = "Noclip + Speed 16 | Blue only | No underground | A: wait 15s then up 13",
     Default = false,
     Callback = function(state)
         if state then
