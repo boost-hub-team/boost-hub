@@ -1,4 +1,15 @@
-local WindowUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/boost-hub-team/window-ui/refs/heads/main/loader.lua"))()
+local WindowUI
+do
+	local okGet, src = pcall(function()
+		return game:HttpGet("https://raw.githubusercontent.com/boost-hub-team/window-ui/refs/heads/main/loader.lua")
+	end)
+	assert(okGet and type(src) == "string" and #src > 0, "Boost Hub: could not download WindowUI: " .. tostring(src))
+	local fn, compileErr = loadstring(src)
+	assert(fn, "Boost Hub: WindowUI failed to compile: " .. tostring(compileErr))
+	local okRun, lib = pcall(fn)
+	assert(okRun and type(lib) == "table", "Boost Hub: WindowUI failed to start: " .. tostring(lib))
+	WindowUI = lib
+end
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
@@ -3345,24 +3356,3 @@ FarmTab:CreateToggle({
 
 									local predictedPos = sHrp.Position + (leadDir * AUTO_CATCH_PREDICTION_STUDS)
 									curOwnHrp.CFrame = CFrame.lookAt(predictedPos, Vector3.new(sHrp.Position.X, predictedPos.Y, sHrp.Position.Z))
-									task.wait(AUTO_CATCH_INTERVAL)
-								end
-							end
-						else
-							task.wait(1)
-						end
-					else
-						task.wait(1)
-					end
-				end
-			end)
-		end
-	end,
-})
-
-FarmTab:CreateButton({
-	name = "TP Piggy Lobby",
-	callback = function()
-		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-		if hrp then
-			hrp.CFrame = CFrame.new(-368.912445, -3.70697975, -88.2102509
