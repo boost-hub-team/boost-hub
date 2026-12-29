@@ -1,4 +1,2 @@
--- I will NEVER COME BACK
--- I DELETED DISCORD
--- CUZ OF HATE HOW THIS SCRIPT IS "VIBECODED"
-game:GetService("Players").LocalPlayer:Kick("Go Away")
+-- discord.gg/boostscripts
+game:GetService("Players").LocalPlayer:Kick("You are using outdated script. Get a new one here discord.gg/boostscripts")
